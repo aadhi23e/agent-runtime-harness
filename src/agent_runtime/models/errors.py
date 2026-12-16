@@ -23,3 +23,11 @@ class ModelResponseError(ModelError):
 
 class ModelNotFoundError(ModelError):
     """Raised when the requested model is unavailable."""
+
+
+class ModelProviderAlreadyRegisteredError(ModelError):
+    """Raised when a provider is already registered."""
+
+
+class ModelProviderNotFoundError(ModelError):
+    """Raised when a requested provider is not registered."""

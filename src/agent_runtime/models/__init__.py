@@ -14,11 +14,14 @@ from agent_runtime.models.errors import (
     ModelConnectionError,
     ModelError,
     ModelNotFoundError,
+    ModelProviderAlreadyRegisteredError,
+    ModelProviderNotFoundError,
     ModelRequestError,
     ModelResponseError,
     ModelTimeoutError,
 )
 from agent_runtime.models.protocols import ModelAdapter
+from agent_runtime.models.registry import ModelRegistry
 
 __all__ = [
     "FinishReason",
@@ -36,4 +39,7 @@ __all__ = [
     "ModelUsage",
     "ToolCall",
     "ToolDefinition",
+    "ModelProviderAlreadyRegisteredError",
+    "ModelProviderNotFoundError",
+    "ModelRegistry",
 ]
