@@ -1,5 +1,6 @@
 """Context management primitives for agent runtime."""
 
+from agent_runtime.context.budget import ContextBudget
 from agent_runtime.context.builder import BuiltContext, ContextBuilder
 from agent_runtime.context.content import (
     ContentPart,
@@ -22,6 +23,7 @@ __all__ = [
     "ApproximateTokenCounter",
     "BuiltContext",
     "ContentPart",
+    "ContextBudget",
     "ContextBudgetExceededError",
     "ContextBuilder",
     "ContextError",
