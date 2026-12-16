@@ -1,5 +1,6 @@
-"""Public API for context management."""
+"""Context management primitives for agent runtime."""
 
+from agent_runtime.context.builder import BuiltContext, ContextBuilder
 from agent_runtime.context.content import (
     ContentPart,
     FileContent,
@@ -10,10 +11,7 @@ from agent_runtime.context.exceptions import (
     ContextBudgetExceededError,
     ContextError,
 )
-from agent_runtime.context.messages import (
-    Message,
-    MessageRole,
-)
+from agent_runtime.context.messages import Message, MessageRole
 from agent_runtime.context.token_counter import (
     ApproximateTokenCounter,
     TokenCounter,
@@ -22,8 +20,10 @@ from agent_runtime.context.token_counter import (
 
 __all__ = [
     "ApproximateTokenCounter",
+    "BuiltContext",
     "ContentPart",
     "ContextBudgetExceededError",
+    "ContextBuilder",
     "ContextError",
     "FileContent",
     "ImageContent",
