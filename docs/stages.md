@@ -28,40 +28,94 @@ Stages are development activities, while milestones represent release targets.
 
 ## Stage 1 — Context Management Engine
 
-**Goal:** Build a reusable component that constructs model-ready context.
+**Goal:** Build a reusable component that constructs and manages model-ready context.
 
-- [ ] Define message schemas.
-- [ ] Implement conversation management.
-- [ ] Implement context builder.
-- [ ] Add token counting abstraction.
-- [ ] Implement context budgeting.
-- [ ] Implement message selection.
-- [ ] Handle context overflow.
-- [ ] Implement tool result size management.
-- [ ] Add basic compaction.
-- [ ] Add unit tests.
+- [x] Define message schemas.
+- [x] Define text, image, and file-reference content.
+- [x] Add token counting abstraction.
+- [x] Implement approximate token counting.
+- [x] Implement context builder.
+- [x] Support system and developer instructions.
+- [x] Implement context budgeting.
+- [x] Implement basic oldest-first message truncation.
+- [x] Report token usage and dropped messages.
+- [ ] Complete integration tests.
+- [ ] Verify required-context budget handling.
+- [ ] Review public API.
 - [ ] Create independent usage example.
+- [ ] Document current limitations.
 
-**Completion:** Context can be built and managed independently of the runtime.
+**Completion:** Context can be constructed and managed independently of the model provider and agent runtime.
 
 ## Stage 2 — Model Provider Layer
 
-**Goal:** Provide a common interface for different LLM providers.
+**Goal:** Provide a common interface for communicating with different language model providers.
 
-- [ ] Define model adapter interface.
-- [ ] Define normalized request and response schemas.
-- [ ] Define provider registry.
-- [ ] Define model capabilities.
-- [ ] Implement Ollama adapter.
-- [ ] Implement llama.cpp adapter.
-- [ ] Normalize provider errors.
-- [ ] Add streaming support.
-- [ ] Add tool-call normalization.
-- [ ] Define multimodal message support.
-- [ ] Add unit and integration tests.
-- [ ] Create provider usage examples.
+### Milestone 1 — Model Contracts
 
-**Completion:** The same application code can communicate with supported providers through a common interface.
+- [ ] Define normalized model request.
+- [ ] Define normalized model response.
+- [ ] Define model message representation.
+- [ ] Define generation configuration.
+- [ ] Define model usage information.
+- [ ] Define model capability structure.
+- [ ] Define normalized tool-call representation.
+- [ ] Add validation and unit tests.
+
+### Milestone 2 — Provider Interface
+
+- [ ] Define model adapter protocol.
+- [ ] Define generation interface.
+- [ ] Define streaming interface.
+- [ ] Define provider identification.
+- [ ] Define model identification.
+- [ ] Define capability reporting.
+- [ ] Define provider error hierarchy.
+- [ ] Add interface tests.
+
+### Milestone 3 — Provider Registry
+
+- [ ] Implement provider registration.
+- [ ] Implement provider lookup.
+- [ ] Implement adapter resolution.
+- [ ] Handle unknown providers.
+- [ ] Add registry tests.
+
+### Milestone 4 — Ollama Adapter
+
+- [ ] Implement Ollama client integration.
+- [ ] Convert normalized requests.
+- [ ] Normalize model responses.
+- [ ] Normalize token usage.
+- [ ] Normalize tool-call responses.
+- [ ] Implement streaming.
+- [ ] Handle connection and provider errors.
+- [ ] Add integration tests.
+
+### Milestone 5 — llama.cpp Adapter
+
+- [ ] Implement llama.cpp server integration.
+- [ ] Convert normalized requests.
+- [ ] Normalize model responses.
+- [ ] Normalize token usage where available.
+- [ ] Normalize tool-call responses where supported.
+- [ ] Implement streaming.
+- [ ] Handle connection and provider errors.
+- [ ] Add integration tests.
+
+### Milestone 6 — Integration and Public API
+
+- [ ] Verify identical application-facing interfaces.
+- [ ] Test both adapters against the common contracts.
+- [ ] Test streaming event normalization.
+- [ ] Test provider failure scenarios.
+- [ ] Review public API.
+- [ ] Create Ollama usage example.
+- [ ] Create llama.cpp usage example.
+- [ ] Document provider capabilities and limitations.
+- [ ] Run full test and quality checks.
+
+**Completion:** Applications can communicate with supported model providers through a common interface without depending on provider-specific request or response formats.
 
 ## Stage 3 — Tool Execution Engine
 

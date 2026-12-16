@@ -14,18 +14,26 @@ conversation context before it is passed to a model provider.
 - Remove older messages when the context exceeds its budget.
 - Report token-estimation completeness and truncation information.
 
-## Main Components
+### Context Engine
 
-| Component | Responsibility |
-|---|---|
-| Message | Represents a conversation message. |
-| ContentPart | Represents text, image or file content. |
-| TokenCounter | Defines the token-counting interface. |
-| ApproximateTokenCounter | Estimates tokens using a character heuristic. |
-| TokenUsage | Reports token estimates and completeness. |
-| ContextBudget | Defines context, output and safety limits. |
-| ContextBuilder | Constructs and manages model-ready context. |
-| BuiltContext | Contains the resulting messages and budget information. |
+Prepares and manages model-ready context from structured information supplied by the runtime or application.
+
+Responsibilities:
+
+- Define normalized message and content structures.
+- Assemble model-ready messages.
+- Estimate token usage.
+- Manage context token budgets.
+- Preserve required instructions and recent messages.
+- Apply basic message selection and truncation.
+- Report context budget status and dropped messages.
+
+Future capabilities:
+
+- Model-assisted summarization.
+- Semantic history selection.
+- Tool-call-aware history management.
+- Provider-specific token counting.
 
 ## Context Construction
 

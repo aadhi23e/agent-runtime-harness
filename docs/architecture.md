@@ -71,36 +71,49 @@ The runtime should depend on component interfaces rather than provider-specific 
 
 ### Context Engine
 
-Prepares the information sent to a model.
+Prepares and manages model-ready context from structured information supplied by the runtime or application.
 
 Responsibilities:
 
-- Manage conversation messages.
-- Assemble model-ready context.
-- Manage token budgets.
-- Select relevant history.
-- Handle context overflow.
-- Compact or summarize older context.
-- Include relevant tool results and retrieved information.
+- Define normalized message and content structures.
+- Assemble model-ready messages.
+- Estimate token usage.
+- Manage context token budgets.
+- Preserve required instructions and recent messages.
+- Apply basic message selection and truncation.
+- Report context budget status and dropped messages.
+
+Future capabilities:
+
+- Model-assisted summarization.
+- Semantic history selection.
+- Tool-call-aware history management.
+- Provider-specific token counting.
 
 ### Model Layer
 
-Provides a normalized interface for communicating with language models.
+Provides a normalized interface for communicating with different language model providers.
 
 Responsibilities:
 
-- Define model request and response structures.
-- Define provider interfaces.
-- Register model adapters.
-- Normalize provider responses.
-- Support streaming.
+- Define normalized model requests and responses.
+- Define provider adapter interfaces.
+- Register and resolve model providers.
+- Normalize provider-specific responses.
+- Support synchronous and asynchronous generation where appropriate.
+- Support streaming responses.
 - Expose model capabilities.
-- Handle provider-specific errors.
+- Normalize provider errors.
+- Normalize tool-call requests and results.
 
 Initial integrations:
 
 - Ollama.
 - llama.cpp.
+
+The Model Layer receives structured messages from the Context Engine and translates them into provider-specific requests.
+
+It does not manage agent execution or execute tools.
 
 ### Tool Engine
 
@@ -201,14 +214,15 @@ A typical agent execution follows this sequence:
 ```mermaid
 flowchart TD
     A["Application submits input"] --> B["Runtime initializes execution"]
-    B --> C["Context Engine builds context"]
-    C --> D["Model Layer sends request"]
-    D --> E{"Model response"}
-    E -->|Final response| F["Complete execution"]
-    E -->|Tool call| G["Tool Engine validates request"]
-    G --> H["Execute tool"]
-    H --> I["Record tool result"]
-    I --> C
+    B --> C["Runtime gathers available context"]
+    C --> D["Context Engine builds model-ready context"]
+    D --> E["Model Layer sends request"]
+    E --> F{"Model response"}
+    F -->|Final response| G["Complete execution"]
+    F -->|Tool call| H["Runtime processes tool calls"]
+    H --> I["Tool Engine validates and executes"]
+    I --> J["Runtime records tool results"]
+    J --> C
 ```
 
 The loop is bounded by runtime policies such as maximum iterations, tool calls, and execution duration.
@@ -238,10 +252,10 @@ The SDK must not assume that all providers or models support tool calling.
 - The model layer communicates with providers.
 - The tool engine handles local tool execution.
 - MCP connects external tools to the tool system.
-- Memory provides stored information to context construction.
-- Observability records activity across components.
-- Security controls permitted operations.
-- Persistence stores sessions and execution state.
+- Memory provides stored information and relevant memories to the runtime.
+- Persistence stores and restores conversations, sessions, and execution state.
+- The runtime gathers relevant information and supplies it to the Context Engine.
+- The Context Engine constructs model-ready context from that information.
 
 ## 7. Architectural Decisions
 
@@ -281,14 +295,17 @@ Integration will happen throughout development rather than only at the end.
 
 The initial working agent will support:
 
-- Ollama and llama.cpp adapters.
-- Context construction.
+- Ollama and llama.cpp model adapters.
+- Normalized model requests and responses.
+- Context construction and token budgeting.
 - Python tool registration and execution.
-- Model tool-call handling.
+- Provider-native tool-call handling where supported.
 - A bounded agent execution loop.
-- Basic execution events and errors.
+- Basic execution events and error handling.
 
 Advanced memory, sandboxing, MCP, workflows, and multi-agent capabilities will be introduced in later stages.
+
+The initial implementation focuses on a working, extensible agent SDK rather than a complete production agent platform.
 
 ## 9. Future Applications
 

@@ -36,21 +36,33 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 
 ### v0.2.0 — Context Engine
 
-- Message schemas.
-- Conversation management.
+- Normalized message and content structures.
+- Text, image, and file-reference content.
+- Token counting abstraction.
+- Approximate token counting.
 - Context construction.
-- Token budget management.
-- Context selection and compaction.
-- Unit tests and examples.
+- System and developer instruction handling.
+- Context token budgeting.
+- Basic message truncation.
+- Context budget reporting.
+- Unit and integration tests.
+- Public API verification.
 
 ### v0.3.0 — Model Layer
 
-- Model interfaces.
-- Normalized request and response schemas.
+- Normalized model request and response structures.
+- Model adapter interface.
+- Model capability definitions.
 - Provider registry.
 - Ollama adapter.
 - llama.cpp adapter.
-- Streaming and capability support.
+- Non-streaming generation.
+- Streaming generation.
+- Normalized streaming events.
+- Provider error handling.
+- Tool-call request normalization.
+- Unit and provider integration tests.
+- Provider usage examples.
 
 ### v0.4.0 — Tool Engine
 
