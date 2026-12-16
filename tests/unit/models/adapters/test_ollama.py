@@ -274,7 +274,7 @@ def test_get_capabilities() -> None:
             assert capabilities.supports_streaming is True
             assert capabilities.supports_tool_calling is True
             assert capabilities.supports_vision is True
-            assert capabilities.supports_json_mode is True
+            assert capabilities.supports_json_mode is False
             assert capabilities.context_window_tokens == 8192
         finally:
             await client.aclose()

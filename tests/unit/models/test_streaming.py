@@ -127,3 +127,24 @@ def test_message_end_accepts_unknown_finish_reason() -> None:
     event = ModelStreamEvent(type=StreamEventType.MESSAGE_END)
 
     assert event.finish_reason is None
+
+
+def test_create_metrics_event() -> None:
+    from agent_runtime.models.metrics import ModelMetrics
+
+    metrics = ModelMetrics(
+        total_duration=2.5,
+        output_tokens_per_second=35.0,
+    )
+
+    event = ModelStreamEvent(
+        type=StreamEventType.METRICS,
+        metrics=metrics,
+    )
+
+    assert event.metrics == metrics
+
+
+def test_metrics_event_requires_metrics() -> None:
+    with pytest.raises(ValueError, match="ModelMetrics"):
+        ModelStreamEvent(type=StreamEventType.METRICS)

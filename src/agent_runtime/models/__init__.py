@@ -8,6 +8,7 @@ from agent_runtime.models.contracts import (
     ModelRequest,
     ModelResponse,
     ModelUsage,
+    ReasoningConfig,
     ToolCall,
     ToolDefinition,
 )
@@ -21,6 +22,7 @@ from agent_runtime.models.errors import (
     ModelResponseError,
     ModelTimeoutError,
 )
+from agent_runtime.models.metrics import ModelMetrics
 from agent_runtime.models.protocols import ModelAdapter, StreamingModelAdapter
 from agent_runtime.models.registry import ModelRegistry
 from agent_runtime.models.streaming import ModelStreamEvent, StreamEventType
@@ -49,4 +51,6 @@ __all__ = [
     "ModelStreamEvent",
     "StreamEventType",
     "StreamingModelAdapter",
+    "ModelMetrics",
+    "ReasoningConfig",
 ]

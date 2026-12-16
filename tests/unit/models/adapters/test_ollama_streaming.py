@@ -67,16 +67,22 @@ async def test_stream_emits_text_and_completion_events() -> None:
             StreamEventType.TEXT_DELTA,
             StreamEventType.TEXT_DELTA,
             StreamEventType.USAGE,
+            StreamEventType.METRICS,
             StreamEventType.MESSAGE_END,
         ]
 
         assert events[1].text == "Hello "
         assert events[2].text == "world!"
+
         assert events[3].usage is not None
         assert events[3].usage.input_tokens == 10
         assert events[3].usage.output_tokens == 5
-        assert events[4].finish_reason is not None
-        assert events[4].finish_reason.value == "stop"
+
+        assert events[4].metrics is not None
+        assert events[4].metrics.time_to_first_token is not None
+
+        assert events[5].finish_reason is not None
+        assert events[5].finish_reason.value == "stop"
     finally:
         await client.aclose()
 
@@ -197,3 +203,21 @@ async def test_stream_does_not_emit_empty_text_deltas() -> None:
         assert text_events[0].text == "Done"
     finally:
         await client.aclose()
+
+
+def test_parse_metrics() -> None:
+    data = {
+        "total_duration": 3_000_000_000,
+        "load_duration": 200_000_000,
+        "prompt_eval_duration": 800_000_000,
+        "eval_duration": 2_000_000_000,
+        "eval_count": 80,
+    }
+
+    metrics = OllamaAdapter._parse_metrics(data)
+
+    assert metrics.total_duration == 3.0
+    assert metrics.load_duration == 0.2
+    assert metrics.prompt_eval_duration == 0.8
+    assert metrics.generation_duration == 2.0
+    assert metrics.output_tokens_per_second == 40.0

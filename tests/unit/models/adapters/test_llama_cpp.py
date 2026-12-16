@@ -248,7 +248,7 @@ async def test_get_capabilities_returns_adapter_capabilities() -> None:
         assert capabilities.supports_streaming is True
         assert capabilities.supports_tool_calling is True
         assert capabilities.supports_vision is False
-        assert capabilities.supports_json_mode is True
+        assert capabilities.supports_json_mode is False
         assert capabilities.context_window_tokens is None
     finally:
         await adapter._client.aclose()
