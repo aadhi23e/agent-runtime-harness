@@ -1,0 +1,394 @@
+"""Ollama model provider adapter."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from uuid import uuid4
+
+import httpx
+
+from agent_runtime.context import (
+    # FileContent,
+    # ImageContent,
+    Message,
+    MessageRole,
+    TextContent,
+)
+from agent_runtime.models.capabilities import ModelCapabilities
+from agent_runtime.models.contracts import (
+    FinishReason,
+    ModelRequest,
+    ModelResponse,
+    ModelUsage,
+    ToolCall,
+)
+from agent_runtime.models.errors import (
+    ModelConnectionError,
+    ModelError,
+    ModelNotFoundError,
+    ModelRequestError,
+    ModelResponseError,
+    ModelTimeoutError,
+)
+
+
+class OllamaAdapter:
+    """Communicate with models through the Ollama HTTP API."""
+
+    provider = "ollama"
+
+    def __init__(
+        self,
+        base_url: str = "http://localhost:11434",
+        timeout: float = 120.0,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not base_url.strip():
+            raise ValueError("base_url must not be empty")
+
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+
+        self._client = http_client or httpx.AsyncClient(
+            base_url=base_url.rstrip("/"),
+            timeout=timeout,
+        )
+        self._owns_client = http_client is None
+
+    async def generate(self, request: ModelRequest) -> ModelResponse:
+        """Generate a non-streaming response through Ollama."""
+
+        payload = self._build_chat_payload(request)
+
+        try:
+            response = await self._client.post("/api/chat", json=payload)
+            self._raise_for_status(response)
+            data = response.json()
+        except httpx.TimeoutException as exc:
+            raise ModelTimeoutError("Ollama request timed out") from exc
+        except httpx.ConnectError as exc:
+            raise ModelConnectionError(
+                "Could not connect to the Ollama server"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ModelConnectionError(f"Ollama HTTP request failed: {exc}") from exc
+        except ValueError as exc:
+            raise ModelResponseError("Ollama returned invalid JSON") from exc
+
+        return self._parse_chat_response(data, request.model)
+
+    async def get_capabilities(self, model: str) -> ModelCapabilities:
+        """Retrieve model capabilities from Ollama."""
+
+        if not model.strip():
+            raise ValueError("model must not be empty")
+
+        try:
+            response = await self._client.post(
+                "/api/show",
+                json={"model": model},
+            )
+            self._raise_for_status(response)
+            data = response.json()
+        except httpx.TimeoutException as exc:
+            raise ModelTimeoutError(
+                "Ollama model information request timed out"
+            ) from exc
+        except httpx.ConnectError as exc:
+            raise ModelConnectionError(
+                "Could not connect to the Ollama server"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ModelConnectionError(f"Ollama HTTP request failed: {exc}") from exc
+        except ValueError as exc:
+            raise ModelResponseError(
+                "Ollama returned invalid model information"
+            ) from exc
+
+        if not isinstance(data, dict):
+            raise ModelResponseError("Ollama model information must be a JSON object")
+
+        raw_capabilities = data.get("capabilities", [])
+        if not isinstance(raw_capabilities, list):
+            raise ModelResponseError("Ollama model capabilities must be a list")
+
+        capabilities = {item for item in raw_capabilities if isinstance(item, str)}
+
+        return ModelCapabilities(
+            supports_streaming=True,
+            supports_tool_calling="tools" in capabilities,
+            supports_vision="vision" in capabilities,
+            supports_json_mode=True,
+            context_window_tokens=self._extract_context_window(data),
+        )
+
+    async def aclose(self) -> None:
+        """Close the internally managed HTTP client."""
+
+        if self._owns_client:
+            await self._client.aclose()
+
+    async def __aenter__(self) -> OllamaAdapter:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        await self.aclose()
+
+    @staticmethod
+    def _build_chat_payload(request: ModelRequest) -> dict[str, object]:
+        """Convert a normalized request into Ollama's chat format."""
+
+        messages: list[dict[str, object]] = []
+
+        for message in request.messages:
+            role = message.role.value
+
+            if message.role == MessageRole.DEVELOPER:
+                role = "system"
+
+            content_parts = message.content
+
+            if not all(isinstance(part, TextContent) for part in content_parts):
+                raise ModelRequestError(
+                    "Ollama adapter currently supports text content only"
+                )
+
+            content = "\n".join(
+                part.text for part in content_parts if isinstance(part, TextContent)
+            )
+
+            normalized_message: dict[str, object] = {
+                "role": role,
+                "content": content,
+            }
+
+            if message.role == MessageRole.TOOL and message.name:
+                normalized_message["tool_name"] = message.name
+
+            messages.append(normalized_message)
+
+        payload: dict[str, object] = {
+            "model": request.model,
+            "messages": messages,
+            "stream": False,
+        }
+
+        options: dict[str, object] = {}
+        generation = request.generation
+
+        if generation.temperature is not None:
+            options["temperature"] = generation.temperature
+
+        if generation.top_p is not None:
+            options["top_p"] = generation.top_p
+
+        if generation.max_output_tokens is not None:
+            options["num_predict"] = generation.max_output_tokens
+
+        if generation.stop:
+            options["stop"] = list(generation.stop)
+
+        if generation.seed is not None:
+            options["seed"] = generation.seed
+
+        if options:
+            payload["options"] = options
+
+        if request.tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": dict(tool.parameters_schema),
+                    },
+                }
+                for tool in request.tools
+            ]
+
+        return payload
+
+    @staticmethod
+    def _parse_chat_response(
+        data: object,
+        requested_model: str,
+    ) -> ModelResponse:
+        """Convert an Ollama chat response into a normalized response."""
+
+        if not isinstance(data, dict):
+            raise ModelResponseError("Ollama response must be a JSON object")
+
+        raw_message = data.get("message")
+
+        if not isinstance(raw_message, dict):
+            raise ModelResponseError("Ollama response is missing its message object")
+
+        content = raw_message.get("content", "")
+
+        if not isinstance(content, str):
+            raise ModelResponseError("Ollama assistant content must be a string")
+
+        tool_calls = OllamaAdapter._parse_tool_calls(raw_message.get("tool_calls", []))
+
+        message = (
+            Message(
+                role=MessageRole.ASSISTANT,
+                content=content,
+            )
+            if content.strip()
+            else None
+        )
+
+        if message is None and not tool_calls:
+            raise ModelResponseError(
+                "Ollama returned neither assistant content nor tool calls"
+            )
+
+        raw_model = data.get("model", requested_model)
+        if not isinstance(raw_model, str) or not raw_model.strip():
+            raise ModelResponseError("Ollama returned an invalid model name")
+
+        usage = OllamaAdapter._parse_usage(data)
+        finish_reason = OllamaAdapter._parse_finish_reason(
+            data.get("done_reason"),
+            has_tool_calls=bool(tool_calls),
+        )
+
+        return ModelResponse(
+            provider="ollama",
+            model=raw_model,
+            message=message,
+            finish_reason=finish_reason,
+            tool_calls=tool_calls,
+            usage=usage,
+        )
+
+    @staticmethod
+    def _parse_tool_calls(raw_tool_calls: object) -> tuple[ToolCall, ...]:
+        """Normalize Ollama tool-call objects."""
+
+        if not isinstance(raw_tool_calls, list):
+            raise ModelResponseError("Ollama tool_calls must be a list")
+
+        tool_calls: list[ToolCall] = []
+
+        for item in raw_tool_calls:
+            if not isinstance(item, dict):
+                raise ModelResponseError("Ollama tool call must be an object")
+
+            function = item.get("function")
+            if not isinstance(function, dict):
+                raise ModelResponseError(
+                    "Ollama tool call is missing its function object"
+                )
+
+            name = function.get("name")
+            arguments = function.get("arguments", {})
+
+            if not isinstance(name, str) or not name.strip():
+                raise ModelResponseError(
+                    "Ollama tool call has an invalid function name"
+                )
+
+            if not isinstance(arguments, Mapping):
+                raise ModelResponseError("Ollama tool call arguments must be an object")
+
+            tool_calls.append(
+                ToolCall(
+                    id=f"ollama_{uuid4().hex}",
+                    name=name,
+                    arguments=dict(arguments),
+                )
+            )
+
+        return tuple(tool_calls)
+
+    @staticmethod
+    def _parse_usage(data: dict[str, object]) -> ModelUsage | None:
+        """Normalize token usage when Ollama reports it."""
+
+        input_tokens = data.get("prompt_eval_count")
+        output_tokens = data.get("eval_count")
+
+        if input_tokens is None and output_tokens is None:
+            return None
+
+        if input_tokens is not None and (
+            not isinstance(input_tokens, int) or input_tokens < 0
+        ):
+            raise ModelResponseError("Invalid prompt token count")
+
+        if output_tokens is not None and (
+            not isinstance(output_tokens, int) or output_tokens < 0
+        ):
+            raise ModelResponseError("Invalid output token count")
+
+        total_tokens = (
+            input_tokens + output_tokens
+            if input_tokens is not None and output_tokens is not None
+            else None
+        )
+
+        return ModelUsage(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+        )
+
+    @staticmethod
+    def _parse_finish_reason(
+        reason: object,
+        *,
+        has_tool_calls: bool,
+    ) -> FinishReason:
+        """Normalize Ollama completion reasons."""
+
+        if has_tool_calls:
+            return FinishReason.TOOL_CALLS
+
+        if reason == "stop":
+            return FinishReason.STOP
+
+        if reason in {"length", "max_tokens"}:
+            return FinishReason.LENGTH
+
+        if reason == "content_filter":
+            return FinishReason.CONTENT_FILTER
+
+        return FinishReason.OTHER
+
+    @staticmethod
+    def _extract_context_window(data: dict[str, object]) -> int | None:
+        """Find a context length in Ollama model metadata."""
+
+        model_info = data.get("model_info")
+        if not isinstance(model_info, dict):
+            return None
+
+        for key, value in model_info.items():
+            if key.endswith(".context_length") and isinstance(value, int):
+                if value > 0:
+                    return value
+
+        return None
+
+    @staticmethod
+    def _raise_for_status(response: httpx.Response) -> None:
+        """Translate Ollama HTTP errors into normalized SDK errors."""
+
+        if response.status_code == 404:
+            raise ModelNotFoundError("Requested Ollama model was not found")
+
+        if response.status_code in {400, 422}:
+            raise ModelRequestError(f"Ollama rejected the request: {response.text}")
+
+        if response.status_code >= 500:
+            raise ModelConnectionError(
+                f"Ollama server returned HTTP {response.status_code}"
+            )
+
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise ModelError(f"Ollama returned HTTP {response.status_code}") from exc
