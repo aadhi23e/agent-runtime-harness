@@ -1,6 +1,6 @@
 """Model Layer public API."""
 
-from agent_runtime.models.adapters import OllamaAdapter
+from agent_runtime.models.adapters import LlamaCppAdapter, OllamaAdapter
 from agent_runtime.models.capabilities import ModelCapabilities
 from agent_runtime.models.contracts import (
     FinishReason,
@@ -44,4 +44,5 @@ __all__ = [
     "ModelProviderNotFoundError",
     "ModelRegistry",
     "OllamaAdapter",
+    "LlamaCppAdapter",
 ]
