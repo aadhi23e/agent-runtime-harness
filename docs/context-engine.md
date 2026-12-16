@@ -1,0 +1,93 @@
+
+# Context Management Engine
+
+The Context Management Engine constructs and manages normalized
+conversation context before it is passed to a model provider.
+
+## Responsibilities
+
+- Represent normalized messages and content parts.
+- Preserve text, image and file references.
+- Estimate token usage.
+- Assemble system instructions, developer instructions and messages.
+- Enforce configurable input token budgets.
+- Remove older messages when the context exceeds its budget.
+- Report token-estimation completeness and truncation information.
+
+## Main Components
+
+| Component | Responsibility |
+|---|---|
+| Message | Represents a conversation message. |
+| ContentPart | Represents text, image or file content. |
+| TokenCounter | Defines the token-counting interface. |
+| ApproximateTokenCounter | Estimates tokens using a character heuristic. |
+| TokenUsage | Reports token estimates and completeness. |
+| ContextBudget | Defines context, output and safety limits. |
+| ContextBuilder | Constructs and manages model-ready context. |
+| BuiltContext | Contains the resulting messages and budget information. |
+
+## Context Construction
+
+The ContextBuilder accepts:
+
+- Optional system instructions.
+- Optional developer instructions.
+- An ordered sequence of normalized messages.
+- An optional context budget.
+
+The builder preserves message order and structured content.
+
+## Budget Management
+
+The available input budget is calculated as:
+
+`max_context_tokens - reserved_output_tokens - safety_margin_tokens`
+
+When the estimated context exceeds the available budget, the builder
+removes older conversation messages first.
+
+System and developer instructions and the latest conversation message
+are protected.
+
+The builder raises ContextBudgetExceededError when the required
+context cannot fit.
+
+Messages are removed as complete units. Partial message truncation
+and LLM-based summarization are not currently supported.
+
+## Token Estimation
+
+ApproximateTokenCounter uses a configurable character-based heuristic.
+
+It is not an exact model tokenizer.
+
+- Text receives an estimated token count.
+- Images may receive a configured estimate.
+- File references are not counted because their contents are unknown.
+- Message overhead is configurable.
+
+TokenUsage exposes:
+
+- `is_approximate`: whether the counting method is approximate.
+- `is_complete`: whether all content parts have an estimate.
+- `uncounted_content_parts`: how many content parts were not counted.
+
+A budget result is not confirmed when the estimate is incomplete.
+
+Applications are responsible for displaying appropriate warnings.
+
+## Outside the Current Scope
+
+The Context Engine does not:
+
+- Retrieve documents or memories.
+- Extract or process PDF files.
+- Store conversation history.
+- Call language models.
+- Summarize messages using an LLM.
+- Convert normalized messages into provider-specific requests.
+- Configure application logging or terminal output.
+
+These responsibilities belong to other SDK components or the
+application integrating the SDK.
