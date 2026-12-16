@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import json
+from collections.abc import AsyncIterator, Mapping
+from typing import cast
 from uuid import uuid4
 
 import httpx
@@ -17,6 +19,7 @@ from agent_runtime.context import (
 from agent_runtime.models.capabilities import ModelCapabilities
 from agent_runtime.models.contracts import (
     FinishReason,
+    JSONValue,
     ModelRequest,
     ModelResponse,
     ModelUsage,
@@ -29,6 +32,10 @@ from agent_runtime.models.errors import (
     ModelRequestError,
     ModelResponseError,
     ModelTimeoutError,
+)
+from agent_runtime.models.streaming import (
+    ModelStreamEvent,
+    StreamEventType,
 )
 
 
@@ -127,6 +134,218 @@ class OllamaAdapter:
 
         if self._owns_client:
             await self._client.aclose()
+
+    async def stream(
+        self,
+        request: ModelRequest,
+    ) -> AsyncIterator[ModelStreamEvent]:
+        """Stream normalized generation events through Ollama."""
+
+        payload = self._build_chat_payload(request)
+        payload["stream"] = True
+
+        tool_calls_by_index: dict[int, dict[str, object]] = {}
+        usage: ModelUsage | None = None
+        done_reason: object = None
+        has_tool_calls = False
+
+        try:
+            async with self._client.stream(
+                "POST",
+                "/api/chat",
+                json=payload,
+            ) as response:
+                self._raise_for_status(response)
+
+                yield ModelStreamEvent(
+                    type=StreamEventType.MESSAGE_START,
+                )
+
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+
+                    try:
+                        data = json.loads(line)
+                    except json.JSONDecodeError as exc:
+                        raise ModelResponseError(
+                            "Ollama returned invalid streaming JSON"
+                        ) from exc
+
+                    if not isinstance(data, dict):
+                        raise ModelResponseError(
+                            "Ollama stream chunk must be a JSON object"
+                        )
+
+                    raw_message = data.get("message", {})
+
+                    if not isinstance(raw_message, dict):
+                        raise ModelResponseError(
+                            "Ollama stream message must be a JSON object"
+                        )
+
+                    content = raw_message.get("content", "")
+
+                    if not isinstance(content, str):
+                        raise ModelResponseError(
+                            "Ollama stream content must be a string"
+                        )
+
+                    if content:
+                        yield ModelStreamEvent(
+                            type=StreamEventType.TEXT_DELTA,
+                            text=content,
+                        )
+
+                    raw_tool_calls = raw_message.get("tool_calls", [])
+
+                    if not isinstance(raw_tool_calls, list):
+                        raise ModelResponseError(
+                            "Ollama stream tool_calls must be a list"
+                        )
+
+                    for index, raw_call in enumerate(raw_tool_calls):
+                        if not isinstance(raw_call, dict):
+                            raise ModelResponseError(
+                                "Ollama stream tool call must be an object"
+                            )
+
+                        function = raw_call.get("function")
+
+                        if not isinstance(function, dict):
+                            raise ModelResponseError(
+                                "Ollama stream tool call is missing its function"
+                            )
+
+                        accumulated = tool_calls_by_index.setdefault(
+                            index,
+                            {
+                                "id": f"ollama_{uuid4().hex}",
+                                "name": "",
+                                "arguments": {},
+                            },
+                        )
+
+                        name = function.get("name")
+                        arguments = function.get("arguments", {})
+
+                        delta_name: str | None = None
+                        delta_arguments: str | None = None
+
+                        if isinstance(name, str) and name:
+                            accumulated["name"] = name
+                            delta_name = name
+
+                        if isinstance(arguments, Mapping):
+                            current_arguments = accumulated["arguments"]
+
+                            if not isinstance(current_arguments, dict):
+                                raise ModelResponseError(
+                                    "Invalid accumulated Ollama tool arguments"
+                                )
+
+                            current_arguments.update(arguments)
+                            delta_arguments = json.dumps(dict(arguments))
+
+                        elif isinstance(arguments, str) and arguments:
+                            current_arguments = accumulated["arguments"]
+
+                            if not isinstance(current_arguments, str):
+                                current_arguments = ""
+
+                            accumulated["arguments"] = current_arguments + arguments
+                            delta_arguments = arguments
+
+                        elif arguments not in ({}, None):
+                            raise ModelResponseError(
+                                "Ollama tool arguments must be an object or JSON string"
+                            )
+
+                        has_tool_calls = True
+
+                        if delta_name is not None or delta_arguments is not None:
+                            yield ModelStreamEvent(
+                                type=StreamEventType.TOOL_CALL_DELTA,
+                                tool_call_index=index,
+                                tool_call_id=(
+                                    accumulated["id"]
+                                    if isinstance(accumulated["id"], str)
+                                    else None
+                                ),
+                                tool_name=delta_name,
+                                tool_arguments_delta=delta_arguments,
+                            )
+
+                    if data.get("done") is True:
+                        usage = self._parse_usage(data)
+                        done_reason = data.get("done_reason")
+
+        except httpx.TimeoutException as exc:
+            raise ModelTimeoutError("Ollama streaming request timed out") from exc
+        except httpx.ConnectError as exc:
+            raise ModelConnectionError(
+                "Could not connect to the Ollama server"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ModelConnectionError(
+                f"Ollama streaming HTTP request failed: {exc}"
+            ) from exc
+
+        completed_tool_calls: list[ToolCall] = []
+
+        for index, accumulated in tool_calls_by_index.items():
+            name = accumulated["name"]
+            arguments = accumulated["arguments"]
+            call_id = accumulated["id"]
+
+            if not isinstance(name, str) or not name.strip():
+                raise ModelResponseError(
+                    f"Ollama stream tool call {index} has no valid name"
+                )
+
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except json.JSONDecodeError as exc:
+                    raise ModelResponseError(
+                        "Ollama stream tool arguments contain invalid JSON"
+                    ) from exc
+
+            if not isinstance(arguments, Mapping):
+                raise ModelResponseError(
+                    "Ollama stream tool arguments must be a JSON object"
+                )
+
+            tool_call = ToolCall(
+                id=(
+                    call_id
+                    if isinstance(call_id, str) and call_id.strip()
+                    else f"ollama_{uuid4().hex}"
+                ),
+                name=name,
+                arguments=cast(Mapping[str, JSONValue], dict(arguments)),
+            )
+
+            completed_tool_calls.append(tool_call)
+
+            yield ModelStreamEvent(
+                type=StreamEventType.TOOL_CALL_COMPLETE,
+                tool_call=tool_call,
+            )
+
+        if usage is not None:
+            yield ModelStreamEvent(
+                type=StreamEventType.USAGE,
+                usage=usage,
+            )
+
+        yield ModelStreamEvent(
+            type=StreamEventType.MESSAGE_END,
+            finish_reason=self._parse_finish_reason(
+                done_reason,
+                has_tool_calls=has_tool_calls,
+            ),
+        )
 
     async def __aenter__(self) -> OllamaAdapter:
         return self

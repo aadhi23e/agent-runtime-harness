@@ -21,8 +21,9 @@ from agent_runtime.models.errors import (
     ModelResponseError,
     ModelTimeoutError,
 )
-from agent_runtime.models.protocols import ModelAdapter
+from agent_runtime.models.protocols import ModelAdapter, StreamingModelAdapter
 from agent_runtime.models.registry import ModelRegistry
+from agent_runtime.models.streaming import ModelStreamEvent, StreamEventType
 
 __all__ = [
     "FinishReason",
@@ -45,4 +46,7 @@ __all__ = [
     "ModelRegistry",
     "OllamaAdapter",
     "LlamaCppAdapter",
+    "ModelStreamEvent",
+    "StreamEventType",
+    "StreamingModelAdapter",
 ]
