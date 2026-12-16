@@ -1,8 +1,8 @@
-"""Errors raised by the Tool Execution Engine."""
+"""Exceptions raised by the Tool Engine."""
 
 
 class ToolError(Exception):
-    """Base exception for tool-related errors."""
+    """Base exception for Tool Engine errors."""
 
 
 class ToolRegistrationError(ToolError):
@@ -14,4 +14,12 @@ class ToolAlreadyRegisteredError(ToolRegistrationError):
 
 
 class ToolNotFoundError(ToolError):
-    """Raised when a requested tool is not registered."""
+    """Raised when a requested tool does not exist."""
+
+
+class ToolSchemaError(ToolRegistrationError):
+    """Raised when a tool's parameter schema is invalid."""
+
+
+class ToolArgumentValidationError(ToolError):
+    """Raised when tool arguments do not match the parameter schema."""

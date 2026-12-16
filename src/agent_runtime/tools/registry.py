@@ -1,4 +1,4 @@
-"""Registry for executable Python tools."""
+"""Registry for locally executable tools."""
 
 from collections.abc import Callable
 
@@ -8,20 +8,22 @@ from agent_runtime.tools.errors import (
     ToolAlreadyRegisteredError,
     ToolNotFoundError,
 )
+from agent_runtime.tools.schema import ToolArgumentValidator
 
 
 class ToolRegistry:
-    """Register and retrieve executable tools by name."""
+    """Store and manage registered Python tools."""
 
     def __init__(self) -> None:
         self._tools: dict[str, RegisteredTool] = {}
+        self._validator = ToolArgumentValidator()
 
     def register(
         self,
         definition: ToolDefinition,
         function: Callable[..., object],
     ) -> RegisteredTool:
-        """Register a tool and return its registered representation."""
+        """Register a tool after validating its parameter schema."""
 
         tool = RegisteredTool(
             definition=definition,
@@ -33,11 +35,13 @@ class ToolRegistry:
                 f"Tool '{tool.name}' is already registered."
             )
 
+        self._validator.validate_schema(definition)
+
         self._tools[tool.name] = tool
         return tool
 
     def get(self, name: str) -> RegisteredTool:
-        """Retrieve a registered tool by name."""
+        """Return a registered tool by name."""
 
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Tool name must not be empty.")
@@ -48,7 +52,7 @@ class ToolRegistry:
             raise ToolNotFoundError(f"Tool '{name}' is not registered.") from None
 
     def unregister(self, name: str) -> RegisteredTool:
-        """Remove a registered tool and return it."""
+        """Remove and return a registered tool."""
 
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Tool name must not be empty.")
@@ -59,7 +63,7 @@ class ToolRegistry:
             raise ToolNotFoundError(f"Tool '{name}' is not registered.") from None
 
     def list_tools(self) -> tuple[RegisteredTool, ...]:
-        """Return all registered tools in registration order."""
+        """Return registered tools in registration order."""
 
         return tuple(self._tools.values())
 

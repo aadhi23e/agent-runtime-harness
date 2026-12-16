@@ -161,3 +161,25 @@ def test_unregister_rejects_empty_tool_name(
 ) -> None:
     with pytest.raises(ValueError, match="Tool name"):
         registry.unregister(name)
+
+
+def test_register_rejects_invalid_schema() -> None:
+    from agent_runtime.tools import ToolSchemaError
+
+    registry = ToolRegistry()
+
+    definition = ToolDefinition(
+        name="invalid_tool",
+        description="A tool with an invalid schema.",
+        parameters_schema={
+            "type": "invalid",
+        },
+    )
+
+    with pytest.raises(ToolSchemaError):
+        registry.register(
+            definition=definition,
+            function=lambda: "result",
+        )
+
+    assert len(registry) == 0
