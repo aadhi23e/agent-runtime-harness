@@ -10,10 +10,20 @@ from agent_runtime.observability.identifiers import (
     new_run_id,
     new_step_id,
 )
+from agent_runtime.observability.protocols import EventRecorder
+from agent_runtime.observability.recorder import (
+    ConsoleEventRecorder,
+    InMemoryEventRecorder,
+    NoOpEventRecorder,
+)
 
 __all__ = [
+    "ConsoleEventRecorder",
     "EventID",
+    "EventRecorder",
     "EventType",
+    "InMemoryEventRecorder",
+    "NoOpEventRecorder",
     "ObservabilityError",
     "RunID",
     "RuntimeEvent",
