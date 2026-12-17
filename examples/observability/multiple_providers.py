@@ -29,11 +29,7 @@ async def run_with_provider(
     messages = [
         Message(
             role=MessageRole.USER,
-            content=(
-                TextContent(
-                    text="Give me one practical use of an AI agent."
-                ),
-            ),
+            content=(TextContent(text="Give me one practical use of an AI agent."),),
         )
     ]
 
@@ -56,11 +52,7 @@ async def run_with_provider(
     run_events = recorder.events[event_count_before:]
 
     run_started = next(
-        (
-            event
-            for event in run_events
-            if event.event_type.value == "run_started"
-        ),
+        (event for event in run_events if event.event_type.value == "run_started"),
         None,
     )
 
@@ -113,9 +105,7 @@ async def main() -> None:
 
     try:
         if not registry.providers():
-            raise RuntimeError(
-                "Register at least one model adapter before running."
-            )
+            raise RuntimeError("Register at least one model adapter before running.")
 
         agent = AgentExecutor(
             model_registry=registry,
