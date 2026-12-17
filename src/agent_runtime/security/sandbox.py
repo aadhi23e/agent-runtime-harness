@@ -9,6 +9,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, runtime_checkable
 
+from agent_runtime.security.environment import validate_sandbox_environment
+
 
 @dataclass(frozen=True, slots=True)
 class SandboxLimits:
@@ -73,6 +75,7 @@ class SandboxRequest:
             raise ValueError("command must be a sequence of arguments.")
 
         command = tuple(self.command)
+
         if not command or any(
             not isinstance(argument, str) or "\x00" in argument for argument in command
         ):
@@ -84,17 +87,7 @@ class SandboxRequest:
         if not isinstance(self.working_directory, Path):
             raise ValueError("working_directory must be a pathlib.Path.")
 
-        environment = dict(self.environment)
-        for key, value in environment.items():
-            if (
-                not isinstance(key, str)
-                or not key
-                or "=" in key
-                or "\x00" in key
-                or not isinstance(value, str)
-                or "\x00" in value
-            ):
-                raise ValueError("environment must contain valid string entries.")
+        environment = validate_sandbox_environment(self.environment)
 
         if self.stdin is not None and not isinstance(self.stdin, bytes):
             raise ValueError("stdin must be bytes or None.")
