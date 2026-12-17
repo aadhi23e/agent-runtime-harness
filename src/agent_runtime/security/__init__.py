@@ -26,6 +26,13 @@ from agent_runtime.security.protocols import (
     ApprovalProvider,
     PermissionPolicy,
 )
+from agent_runtime.security.discovery import (
+    SandboxBackendCandidate,
+    SandboxBackendKind,
+    SandboxDiscovery,
+    SandboxPlatform,
+    discover_sandbox_backends,
+)
 
 __all__ = [
     "ApprovalCoordinator",
@@ -46,4 +53,9 @@ __all__ = [
     "RuleBasedPermissionPolicy",
     "SecurityContext",
     "SecurityError",
+    "SandboxBackendCandidate",
+    "SandboxBackendKind",
+    "SandboxDiscovery",
+    "SandboxPlatform",
+    "discover_sandbox_backends",
 ]

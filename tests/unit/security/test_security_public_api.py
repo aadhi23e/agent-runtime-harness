@@ -23,6 +23,11 @@ def test_public_api_exports_expected_names() -> None:
         "SecurityError",
         "ApprovalCoordinator",
         "ApprovalProviderError",
+        "SandboxBackendCandidate",
+        "SandboxBackendKind",
+        "SandboxDiscovery",
+        "SandboxPlatform",
+        "discover_sandbox_backends",
     }
 
     assert set(security.__all__) == expected_names
