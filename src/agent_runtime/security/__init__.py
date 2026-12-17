@@ -10,6 +10,13 @@ from agent_runtime.security.contracts import (
     PermissionRequest,
     SecurityContext,
 )
+from agent_runtime.security.discovery import (
+    SandboxBackendCandidate,
+    SandboxBackendKind,
+    SandboxDiscovery,
+    SandboxPlatform,
+    discover_sandbox_backends,
+)
 from agent_runtime.security.errors import (
     ApprovalExpiredError,
     ApprovalProviderError,
@@ -18,6 +25,12 @@ from agent_runtime.security.errors import (
     PermissionDeniedError,
     SecurityError,
 )
+from agent_runtime.security.oci_backend import (
+    OCIBackendError,
+    OCIContainerBackend,
+    OCIExecutionError,
+    OCIUnavailableError,
+)
 from agent_runtime.security.policy import (
     PermissionRule,
     RuleBasedPermissionPolicy,
@@ -25,13 +38,6 @@ from agent_runtime.security.policy import (
 from agent_runtime.security.protocols import (
     ApprovalProvider,
     PermissionPolicy,
-)
-from agent_runtime.security.discovery import (
-    SandboxBackendCandidate,
-    SandboxBackendKind,
-    SandboxDiscovery,
-    SandboxPlatform,
-    discover_sandbox_backends,
 )
 
 __all__ = [
@@ -58,4 +64,8 @@ __all__ = [
     "SandboxDiscovery",
     "SandboxPlatform",
     "discover_sandbox_backends",
+    "OCIBackendError",
+    "OCIContainerBackend",
+    "OCIExecutionError",
+    "OCIUnavailableError",
 ]
