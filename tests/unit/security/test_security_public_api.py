@@ -32,6 +32,11 @@ def test_public_api_exports_expected_names() -> None:
         "OCIContainerBackend",
         "OCIExecutionError",
         "OCIUnavailableError",
+        "SandboxBackendReadiness",
+        "SandboxBackendStatus",
+        "SandboxCapabilities",
+        "inspect_bubblewrap_backend",
+        "inspect_oci_backend",
     }
 
     assert set(security.__all__) == expected_names

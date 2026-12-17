@@ -348,3 +348,55 @@ class OCIContainerBackend:
             stdout_truncated=stdout_truncated,
             stderr_truncated=stderr_truncated,
         )
+
+    @property
+    def runtime(self) -> str:
+        """Configured OCI runtime name."""
+        return self._runtime
+
+    @property
+    def executable(self) -> str:
+        """Configured OCI executable."""
+        return self._executable
+
+    @property
+    def image(self) -> str:
+        """Configured container image."""
+        return self._image
+
+    @property
+    def container_user(self) -> str:
+        """Configured container execution identity."""
+        return self._container_user
+
+    async def check_image_available(self) -> bool:
+        """Check whether the configured image exists locally."""
+        executable = self._resolve_executable()
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                executable,
+                "image",
+                "inspect",
+                self._image,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise OCIUnavailableError(
+                f"Unable to inspect the configured {self._runtime} image."
+            ) from exc
+
+        try:
+            await asyncio.wait_for(
+                process.communicate(),
+                timeout=self._runtime_timeout_seconds,
+            )
+        except TimeoutError as exc:
+            process.kill()
+            await process.wait()
+            raise OCIUnavailableError(
+                f"{self._runtime} image inspection timed out."
+            ) from exc
+
+        return process.returncode == 0

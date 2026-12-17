@@ -33,11 +33,72 @@ class BubblewrapSandboxBackend:
 
     _SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-    def __init__(self, executable: str = "bwrap") -> None:
+    def __init__(
+        self,
+        executable: str = "bwrap",
+        *,
+        readiness_timeout_seconds: float = 5.0,
+    ) -> None:
         if not isinstance(executable, str) or not executable.strip():
             raise ValueError("executable must be a non-empty string.")
 
+        if (
+            not isinstance(readiness_timeout_seconds, (int, float))
+            or isinstance(readiness_timeout_seconds, bool)
+            or readiness_timeout_seconds <= 0
+        ):
+            raise ValueError("readiness_timeout_seconds must be positive.")
+
         self._executable = executable
+        self._readiness_timeout_seconds = float(readiness_timeout_seconds)
+
+    @property
+    def executable(self) -> str:
+        """Configured Bubblewrap executable."""
+        return self._executable
+
+    async def check_available(self) -> bool:
+        """Check whether Bubblewrap can create its required namespaces."""
+        executable = self._resolve_executable()
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                executable,
+                "--die-with-parent",
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--",
+                "/bin/true",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise SandboxUnavailableError(
+                "Unable to start the Bubblewrap readiness check."
+            ) from exc
+
+        try:
+            _, stderr = await asyncio.wait_for(
+                process.communicate(),
+                timeout=self._readiness_timeout_seconds,
+            )
+        except TimeoutError as exc:
+            process.kill()
+            await process.wait()
+            raise SandboxUnavailableError(
+                "Bubblewrap namespace readiness check timed out."
+            ) from exc
+
+        if process.returncode != 0:
+            detail = stderr.decode("utf-8", errors="replace").strip()
+            raise SandboxUnavailableError(
+                f"Bubblewrap cannot create the required sandbox: "
+                f"{detail or 'namespace check failed'}"
+            )
+
+        return True
 
     def _resolve_executable(self) -> str:
         if sys.platform != "linux":
