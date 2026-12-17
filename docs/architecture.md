@@ -4,7 +4,7 @@
 
 Agent Runtime & Harness is a modular Python SDK for building and executing AI agents.
 
-The SDK provides reusable components for model communication, context management, tool execution, agent orchestration, and persistence.
+The SDK provides reusable components for model communication, context management, tool execution, agent orchestration, structured execution results, and persistence.
 
 It follows a modular architecture within a single installable Python package. Each component owns a specific responsibility and communicates with other components through defined interfaces.
 
@@ -18,6 +18,7 @@ flowchart TB
 
     subgraph SDK["Agent Runtime & Harness SDK"]
         RUNTIME["Agent Runtime"]
+        RESULTS["Structured Run Results"]
         CONTEXT["Context Engine"]
         MODELS["Model Layer"]
         TOOLS["Tool Engine"]
@@ -32,7 +33,9 @@ flowchart TB
         RUNTIME --> MODELS
         RUNTIME --> TOOLS
         RUNTIME --> MEMORY
+        RUNTIME --> RESULTS
 
+        RESULTS -.-> OBS
         RUNTIME -.-> OBS
         RUNTIME -.-> SECURITY
         RUNTIME -.-> WORKFLOW
@@ -42,6 +45,7 @@ flowchart TB
     end
 
     APP --> RUNTIME
+    RESULTS --> APP
 
     MODELS --> PROVIDERS["Ollama / llama.cpp / Other Providers"]
     MEMORY --> STORAGE["SQLite"]
@@ -50,6 +54,8 @@ flowchart TB
 ```
 
 Solid connections represent implemented component relationships. Dashed connections represent planned integrations.
+
+Structured Run Results are part of the implemented Runtime API. Their output can eventually be consumed by Observability without coupling execution orchestration to logging or tracing implementations.
 
 ## 3. Main Components
 
@@ -69,9 +75,54 @@ Current responsibilities:
 - Maintain conversation state during execution.
 - Enforce model-step and tool-call limits.
 - Optionally load and persist session messages through Memory.
+- Collect structured execution information.
+- Return a structured result for successful runs.
 - Normalize runtime execution failures.
 
 The runtime depends on the Context Engine, Model Layer, Tool Engine, and optional Memory interfaces rather than implementing their underlying responsibilities.
+
+The runtime does not own logging, tracing, telemetry export, or observability backends.
+
+### Structured Execution Results
+
+Provides a normalized representation of a completed agent execution.
+
+The result contracts are:
+
+**`AgentStepResult`**
+
+Represents one model invocation and the tool executions associated with that invocation.
+
+Current information includes:
+
+- Model step number.
+- Model response.
+- Tool execution results for that step.
+
+A model invocation without tool calls has an empty `tool_executions` tuple.
+
+**`AgentRunResult`**
+
+Represents a successfully completed agent run.
+
+Current information includes:
+
+- Final model response.
+- Ordered execution steps.
+- Total model-step count.
+- Total tool execution count.
+- Successful tool execution count.
+- Failed tool execution count.
+
+The final model response is available through `final_response`.
+
+The complete execution history is available through `steps`.
+
+The runtime returns `AgentRunResult` from `AgentExecutor.execute()`.
+
+Execution failures are currently surfaced through runtime exceptions. Partial run-result recovery is not yet supported.
+
+Structured results are execution data, not an observability implementation. They provide a foundation for future logging, tracing, reporting, and telemetry integrations.
 
 ### Context Engine
 
@@ -116,6 +167,8 @@ Initial provider integrations:
 
 The Model Layer translates normalized requests into provider-specific API requests. It does not manage the agent execution loop or execute local tools.
 
+Although the Model Layer supports streaming interfaces, the current `AgentExecutor.execute()` orchestration path uses non-streaming model generation.
+
 ### Tool Engine
 
 Provides a common system for registering and executing tools.
@@ -131,6 +184,8 @@ Current responsibilities:
 - Enforce tool output-size limits.
 - Return normalized execution results.
 
+Tool execution results represent individual execution attempts, including successful and unsuccessful outcomes.
+
 Future capabilities include tool permissions, approval policies, execution isolation, and remote tool integrations.
 
 ### Memory and Persistence
@@ -141,7 +196,7 @@ Current responsibilities:
 
 - Create and manage sessions.
 - Store and retrieve session messages.
-- Create, retrieve, search, and delete long-term memory records.
+- Create, retrieve, search, update, and delete long-term memory records.
 - Serialize and deserialize persisted data.
 - Provide storage protocols for alternative implementations.
 - Integrate session history with the Agent Runtime through `SessionStore`.
@@ -160,6 +215,8 @@ Planned responsibilities:
 - Tool execution metrics and outcomes.
 - Runtime execution summaries.
 - Pluggable event recording and export interfaces.
+
+Observability will consume execution information from the runtime and its components. It should not own agent orchestration or duplicate the responsibilities of `AgentRunResult`.
 
 The initial design will keep observability optional and avoid requiring OpenTelemetry.
 
@@ -225,21 +282,31 @@ The current agent execution follows this sequence:
 flowchart TD
     A["Application submits messages and configuration"]
     B["Agent Runtime validates inputs"]
-    C["Optionally load session history"]
-    D["Resolve model adapter"]
-    E["Context Engine builds model-ready context"]
-    F["Runtime creates ModelRequest"]
-    G["Model Layer generates response"]
-    H{"Tool calls returned?"}
-    I["Runtime checks tool-call limits"]
-    J["Tool Engine executes tools"]
-    K["Runtime appends tool results"]
-    L["Persist final response when session persistence is enabled"]
-    M["Return final ModelResponse"]
+    C{"Session ID provided?"}
+    D["Load existing session history"]
+    E["Append incoming messages"]
+    F["Resolve model adapter"]
+    G["Context Engine builds model-ready context"]
+    H["Runtime creates ModelRequest"]
+    I["Model Layer generates response"]
+    J{"Tool calls returned?"}
+    K["Runtime checks tool-call limits"]
+    L["Tool Engine validates and executes tools"]
+    M["Runtime appends tool results"]
+    N["Record AgentStepResult"]
+    O["Continue model execution"]
+    P["Record final AgentStepResult"]
+    Q["Persist final response if session-backed"]
+    R["Build AgentRunResult"]
+    S["Return structured execution result"]
 
-    A --> B --> C --> D --> E --> F --> G --> H
-    H -->|Yes| I --> J --> K --> E
-    H -->|No| L --> M
+    A --> B --> C
+    C -->|Yes| D --> E
+    C -->|No| F
+    E --> F
+    F --> G --> H --> I --> J
+    J -->|Yes| K --> L --> M --> N --> O --> G
+    J -->|No| P --> Q --> R --> S
 ```
 
 The execution loop is bounded by:
@@ -248,6 +315,31 @@ The execution loop is bounded by:
 - `max_tool_calls`: maximum number of individual tool executions in one run.
 
 The Context Engine applies its configured context budget independently.
+
+A successful run returns an `AgentRunResult` containing the final response and the recorded model steps.
+
+### Execution Result Structure
+
+A simplified example:
+
+```text
+AgentRunResult
+|
+|-- final_response
+|
+|-- steps
+    |
+    |-- AgentStepResult (step 1)
+    |   |-- response
+    |   |-- tool_executions
+    |       |-- ToolExecutionResult
+    |
+    |-- AgentStepResult (step 2)
+        |-- response
+        |-- tool_executions: ()
+```
+
+For an execution involving one tool call, the first step contains the tool execution result. The subsequent model step contains the final response and has no tool executions.
 
 ## 5. Model Tool Calling
 
@@ -264,7 +356,9 @@ The process is:
 5. The runtime checks execution limits.
 6. The Tool Engine validates and executes each requested tool.
 7. The runtime appends tool results to the conversation.
-8. The runtime requests another model response.
+8. The runtime records the associated tool executions in an `AgentStepResult`.
+9. The runtime requests another model response.
+10. The completed run returns an `AgentRunResult`.
 
 Tool execution failures returned as normal tool results can be passed back to the model so it can decide how to proceed.
 
@@ -280,6 +374,8 @@ The SDK must not assume that all providers or models support tool calling.
 - The Tool Engine handles local Python tool execution.
 - Memory provides persistence through storage protocols.
 - The runtime optionally loads and persists session messages.
+- `AgentStepResult` records one model invocation and its associated tool executions.
+- `AgentRunResult` represents the completed run and aggregates execution information.
 - The Context Engine constructs context from information supplied to it; it does not independently fetch data.
 - Observability is planned to consume structured execution information without owning agent business logic.
 - Future MCP integrations will connect external tools to the Tool Engine.
@@ -304,7 +400,15 @@ The runtime does not contain provider-specific HTTP logic or response parsing. T
 
 ### Normalized Contracts
 
-Shared structures such as messages, model requests, model responses, tool calls, and tool definitions are defined centrally and reused across components.
+Shared structures such as messages, model requests, model responses, tool calls, tool definitions, and execution results are defined centrally and reused across components.
+
+### Separation of Orchestration and Results
+
+The Agent Runtime owns execution orchestration.
+
+`AgentStepResult` and `AgentRunResult` represent execution outcomes without implementing logging, tracing, telemetry export, or persistence themselves.
+
+Future observability integrations should consume these structured results through defined interfaces rather than adding observability responsibilities directly to the executor.
 
 ### Incremental Implementation
 
@@ -319,17 +423,22 @@ The implemented SDK currently provides:
 - Approximate token counting.
 - Normalized model requests and responses.
 - Ollama and llama.cpp adapters.
-- Non-streaming and streaming model generation.
+- Non-streaming and streaming model generation at the Model Layer.
 - Python tool registration and execution.
 - Tool argument validation.
 - Tool execution limits and error handling.
 - Model-native tool-call normalization.
 - Bounded agent execution.
 - Model and tool orchestration.
+- Structured agent execution results.
+- Per-step model responses and tool execution history.
+- Aggregated model-step and tool-execution counts.
 - Runtime configuration and error handling.
 - Session and long-term memory storage protocols.
 - SQLite persistence for sessions, messages, and memory records.
 - Optional runtime session-history loading and persistence.
+
+The current Agent Runtime execution interface is non-streaming. Tool calls are executed sequentially. Tool execution isolation is not yet provided.
 
 Observability, security and sandboxing, MCP integration, workflows, and multi-agent orchestration remain future milestones.
 
@@ -344,3 +453,4 @@ Potential consumers include:
 - Coding agents.
 - Document analysis applications.
 - Workflow automation systems.
+- Tool-using conversational agents.
