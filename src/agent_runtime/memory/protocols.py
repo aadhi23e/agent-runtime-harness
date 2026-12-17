@@ -18,13 +18,13 @@ class SessionStore(Protocol):
     async def create(self, session: SessionRecord) -> SessionRecord:
         """Create and persist a session."""
 
-    async def get(self, session_id: str) -> SessionRecord | None:
+    async def get_session(self, session_id: str) -> SessionRecord | None:
         """Retrieve a session by ID."""
 
     async def update(self, session: SessionRecord) -> SessionRecord:
         """Update an existing session."""
 
-    async def delete(self, session_id: str) -> bool:
+    async def delete_session(self, session_id: str) -> bool:
         """Delete a session and its associated messages."""
 
     async def append_message(self, session_id: str, message: Message) -> None:
@@ -40,11 +40,11 @@ class MemoryStore(Protocol):
     async def save(self, memory: MemoryRecord) -> MemoryRecord:
         """Create or update a memory record."""
 
-    async def get(self, memory_id: str) -> MemoryRecord | None:
+    async def get_memory(self, memory_id: str) -> MemoryRecord | None:
         """Retrieve a memory record by ID."""
 
     async def search(self, query: MemoryQuery) -> tuple[MemoryRecord, ...]:
         """Retrieve memory records matching explicit query filters."""
 
-    async def delete(self, memory_id: str) -> bool:
+    async def delete_memory(self, memory_id: str) -> bool:
         """Delete a memory record by ID."""

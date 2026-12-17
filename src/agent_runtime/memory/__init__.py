@@ -10,6 +10,7 @@ from agent_runtime.memory.errors import (
 )
 from agent_runtime.memory.protocols import MemoryStore, SessionStore
 from agent_runtime.memory.records import MemoryQuery, MemoryRecord, SessionRecord
+from agent_runtime.memory.sqlite import SQLiteMemoryStore
 
 __all__ = [
     "MemoryError",
@@ -23,4 +24,5 @@ __all__ = [
     "SessionNotFoundError",
     "SessionRecord",
     "SessionStore",
+    "SQLiteMemoryStore",
 ]
