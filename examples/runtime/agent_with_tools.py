@@ -1,4 +1,3 @@
-
 """Run an agent that can call registered tools."""
 
 import asyncio
@@ -28,22 +27,17 @@ def get_message_text(message: Message | None) -> str:
     if isinstance(message.content, str):
         return message.content
 
-    parts = [
-        part.text
-        for part in message.content
-        if hasattr(part, "text")
-    ]
+    parts = [part.text for part in message.content if hasattr(part, "text")]
     return "\n".join(parts) or "(No text content.)"
 
 
 async def main() -> None:
-    # 1. Register the model provider.
     model_registry = ModelRegistry()
 
     async with OllamaAdapter() as adapter:
         model_registry.register(adapter)
 
-        # 2. Define and register tools.
+        # Register tools.
         tool_registry = ToolRegistry()
 
         multiply_definition = ToolDefinition(
@@ -68,15 +62,14 @@ async def main() -> None:
 
         tool_registry.register(multiply_definition, multiply)
 
-        # 3. Create the tool execution engine.
+        # Create the tool execution engine.
         tool_executor = ToolExecutor(tool_registry)
 
-        # 4. Create context management.
         context_builder = ContextBuilder(
             token_counter=ApproximateTokenCounter(),
         )
 
-        # 5. Assemble the agent runtime.
+        # Assemble the runtime.
         agent = AgentExecutor(
             model_registry=model_registry,
             context_builder=context_builder,
@@ -106,16 +99,17 @@ async def main() -> None:
             ),
         ]
 
-        # 6. Execute the agent.
-        response = await agent.execute(
+        result = await agent.execute(
             config,
             messages,
             system_instructions=(
                 "You are a helpful assistant. "
-                "Use available tools when they are appropriate. "
-                "After receiving a tool result, explain the answer."
+                "Use the multiply tool to perform the requested calculation. "
+                "After receiving the tool result, explain the answer."
             ),
         )
+
+        response = result.final_response
 
         print("Agent response")
         print("=" * 60)
@@ -126,9 +120,28 @@ async def main() -> None:
         print(f"Provider: {response.provider}")
         print(f"Model: {response.model}")
         print(f"Finish reason: {response.finish_reason}")
-        print(f"Tool calls in final response: {len(response.tool_calls)}")
+        print(f"Model steps: {result.model_step_count}")
+        print(f"Tool calls executed: {result.tool_calls_executed}")
+
+        print("\nTool execution records")
+        print("=" * 60)
+
+        for step in result.steps:
+            print(f"Model step: {step.step_number}")
+
+            for tool in step.tool_executions:
+                print(f"  Tool: {tool.tool_name}")
+                print(f"  Success: {tool.success}")
+                print(f"  Duration: {tool.duration_ms:.2f} ms")
+
+                if tool.success:
+                    print(f"  Result: {tool.result}")
+                else:
+                    print(f"  Error: {tool.error_message}")
 
         if response.usage is not None:
+            print("\nToken usage")
+            print("=" * 60)
             print(f"Input tokens: {response.usage.input_tokens}")
             print(f"Output tokens: {response.usage.output_tokens}")
             print(f"Total tokens: {response.usage.total_tokens}")

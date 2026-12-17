@@ -1,4 +1,3 @@
-
 """Continue an agent conversation across separate executions."""
 
 import asyncio
@@ -11,7 +10,7 @@ from agent_runtime.context import (
     Message,
     MessageRole,
 )
-from agent_runtime.memory import SQLiteMemoryStore, SessionRecord
+from agent_runtime.memory import SessionRecord, SQLiteMemoryStore
 from agent_runtime.models import ModelRegistry, OllamaAdapter
 from agent_runtime.models.contracts import GenerationConfig
 from agent_runtime.runtime import AgentExecutor, AgentRunConfig
@@ -25,11 +24,7 @@ def get_message_text(message: Message | None) -> str:
     if isinstance(message.content, str):
         return message.content
 
-    parts = [
-        part.text
-        for part in message.content
-        if hasattr(part, "text")
-    ]
+    parts = [part.text for part in message.content if hasattr(part, "text")]
     return "\n".join(parts) or "(No text content.)"
 
 
@@ -116,9 +111,7 @@ async def main() -> None:
             [
                 Message(
                     role=MessageRole.USER,
-                    content=(
-                        "What are the main components of my SDK?"
-                    ),
+                    content=("What are the main components of my SDK?"),
                 ),
             ],
             system_instructions=instructions,

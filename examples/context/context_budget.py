@@ -1,4 +1,3 @@
-
 """Enforce a context token budget and inspect truncation.
 
 Run from the repository root:
@@ -74,18 +73,14 @@ def main() -> None:
     print("=" * 60)
 
     for message in context.messages:
-        text = " ".join(
-            part.text for part in message.content if hasattr(part, "text")
-        )
+        text = " ".join(part.text for part in message.content if hasattr(part, "text"))
         print(f"[{message.role.value}] {text}")
 
     print("\nRemoved messages")
     print("=" * 60)
 
     for message in context.dropped_messages:
-        text = " ".join(
-            part.text for part in message.content if hasattr(part, "text")
-        )
+        text = " ".join(part.text for part in message.content if hasattr(part, "text"))
         print(f"[{message.role.value}] {text}")
 
     print("\nBudget result")

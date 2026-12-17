@@ -13,6 +13,7 @@ from agent_runtime.runtime.errors import (
     AgentToolExecutionError,
 )
 from agent_runtime.runtime.executor import AgentExecutor
+from agent_runtime.runtime.results import AgentRunResult, AgentStepResult
 
 __all__ = [
     "AgentConfigurationError",
@@ -20,10 +21,12 @@ __all__ = [
     "AgentExecutor",
     "AgentModelExecutionError",
     "AgentRunConfig",
+    "AgentRunResult",
     "AgentRuntimeError",
+    "AgentSessionNotFoundError",
     "AgentStepLimitExceededError",
+    "AgentStepResult",
     "AgentToolCallLimitExceededError",
     "AgentToolExecutionError",
     "AgentMemoryPersistenceError",
-    "AgentSessionNotFoundError",
 ]

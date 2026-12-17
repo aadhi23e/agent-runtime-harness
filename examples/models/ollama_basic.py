@@ -1,4 +1,3 @@
-
 """Basic model generation using the Ollama adapter.
 
 Run from the repository root:
@@ -19,7 +18,6 @@ from agent_runtime.models import (
     ModelRequest,
     OllamaAdapter,
 )
-
 
 MODEL_NAME = "llama3.2:3b"
 
@@ -76,10 +74,7 @@ async def main() -> None:
         if response.metrics is not None:
             print("\nPerformance:")
             print(f"Total duration: {response.metrics.total_duration}")
-            print(
-                "Tokens per second: "
-                f"{response.metrics.output_tokens_per_second}"
-            )
+            print(f"Tokens per second: {response.metrics.output_tokens_per_second}")
 
     finally:
         await adapter.aclose()

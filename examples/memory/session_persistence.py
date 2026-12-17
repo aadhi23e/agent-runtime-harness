@@ -1,4 +1,3 @@
-
 """Create a session and persist/retrieve its conversation messages."""
 
 import asyncio
@@ -7,8 +6,8 @@ from uuid import uuid4
 
 from agent_runtime.context import Message, MessageRole
 from agent_runtime.memory import (
-    SQLiteMemoryStore,
     SessionRecord,
+    SQLiteMemoryStore,
 )
 
 
@@ -66,9 +65,7 @@ async def main() -> None:
             content = message.content
         else:
             content = "\n".join(
-                part.text
-                for part in message.content
-                if hasattr(part, "text")
+                part.text for part in message.content if hasattr(part, "text")
             )
 
         print(f"{index}. [{message.role.value}] {content}")

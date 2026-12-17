@@ -1,4 +1,4 @@
-"""Tests for single-request agent model execution."""
+"""Tests for agent model execution and structured run results."""
 
 from collections.abc import AsyncIterator
 
@@ -14,16 +14,19 @@ from agent_runtime.models import (
     FinishReason,
     ModelRegistry,
     ModelResponse,
+    ToolDefinition,
 )
 from agent_runtime.models.capabilities import ModelCapabilities
-from agent_runtime.models.contracts import ModelRequest
+from agent_runtime.models.contracts import ModelRequest, ToolCall
 from agent_runtime.models.streaming import ModelStreamEvent
 from agent_runtime.runtime import (
     AgentConfigurationError,
     AgentExecutor,
     AgentModelExecutionError,
     AgentRunConfig,
+    AgentRunResult,
 )
+from agent_runtime.tools import ToolExecutor, ToolRegistry
 
 
 class FakeModelAdapter:
@@ -55,6 +58,23 @@ class FakeModelAdapter:
         raise NotImplementedError
 
 
+class SequenceModelAdapter(FakeModelAdapter):
+    """Fake adapter that returns a sequence of model responses."""
+
+    def __init__(self, responses: list[ModelResponse]) -> None:
+        super().__init__()
+        self.responses = responses
+        self.requests: list[ModelRequest] = []
+
+    async def generate(self, request: ModelRequest) -> ModelResponse:
+        self.requests.append(request)
+
+        if not self.responses:
+            raise RuntimeError("No fake responses remaining")
+
+        return self.responses.pop(0)
+
+
 def make_response(content: str = "Hello!") -> ModelResponse:
     return ModelResponse(
         provider="test-provider",
@@ -67,9 +87,7 @@ def make_response(content: str = "Hello!") -> ModelResponse:
     )
 
 
-def make_executor(
-    adapter: FakeModelAdapter,
-) -> AgentExecutor:
+def make_executor(adapter: FakeModelAdapter) -> AgentExecutor:
     registry = ModelRegistry()
     registry.register(adapter)
 
@@ -81,26 +99,49 @@ def make_executor(
     )
 
 
+def make_config() -> AgentRunConfig:
+    return AgentRunConfig(
+        provider="test-provider",
+        model="test-model",
+    )
+
+
+@pytest.mark.asyncio
+async def test_execute_returns_structured_run_result() -> None:
+    adapter = FakeModelAdapter(response=make_response())
+    executor = make_executor(adapter)
+
+    messages = [
+        Message(role=MessageRole.USER, content="Hello"),
+    ]
+
+    result = await executor.execute(make_config(), messages)
+
+    assert isinstance(result, AgentRunResult)
+    assert result.final_response.message is not None
+    assert result.final_response.message.content[0].text == "Hello!"
+
+    assert result.model_step_count == 1
+    assert result.tool_calls_executed == 0
+    assert result.successful_tool_calls == 0
+    assert result.failed_tool_calls == 0
+
+    assert len(result.steps) == 1
+    assert result.steps[0].step_number == 1
+    assert result.steps[0].response == result.final_response
+    assert result.steps[0].tool_executions == ()
+
+
 @pytest.mark.asyncio
 async def test_execute_sends_request_to_registered_provider() -> None:
     adapter = FakeModelAdapter(response=make_response())
     executor = make_executor(adapter)
 
-    config = AgentRunConfig(
-        provider="test-provider",
-        model="test-model",
-    )
     messages = [
-        Message(
-            role=MessageRole.USER,
-            content="Hello",
-        )
+        Message(role=MessageRole.USER, content="Hello"),
     ]
 
-    response = await executor.execute(config, messages)
-
-    assert response.message is not None
-    assert response.message.content[0].text == "Hello!"
+    await executor.execute(make_config(), messages)
 
     assert adapter.request is not None
     assert adapter.request.model == "test-model"
@@ -112,10 +153,6 @@ async def test_execute_passes_instructions_to_context_builder() -> None:
     adapter = FakeModelAdapter(response=make_response())
     executor = make_executor(adapter)
 
-    config = AgentRunConfig(
-        provider="test-provider",
-        model="test-model",
-    )
     messages = [
         Message(
             role=MessageRole.USER,
@@ -124,7 +161,7 @@ async def test_execute_passes_instructions_to_context_builder() -> None:
     ]
 
     await executor.execute(
-        config,
+        make_config(),
         messages,
         system_instructions="You are a helpful assistant.",
         developer_instructions="Be concise.",
@@ -190,16 +227,11 @@ async def test_execute_wraps_adapter_errors() -> None:
 
     executor = make_executor(adapter)
 
-    config = AgentRunConfig(
-        provider="test-provider",
-        model="test-model",
-    )
-    messages = [
-        Message(role=MessageRole.USER, content="Hello"),
-    ]
-
     with pytest.raises(AgentModelExecutionError) as exc_info:
-        await executor.execute(config, messages)
+        await executor.execute(
+            make_config(),
+            [Message(role=MessageRole.USER, content="Hello")],
+        )
 
     assert isinstance(exc_info.value.__cause__, RuntimeError)
 
@@ -214,13 +246,180 @@ async def test_execute_rejects_invalid_adapter_response() -> None:
     adapter = InvalidResponseAdapter()
     executor = make_executor(adapter)
 
-    config = AgentRunConfig(
+    with pytest.raises(AgentModelExecutionError, match="invalid response"):
+        await executor.execute(
+            make_config(),
+            [Message(role=MessageRole.USER, content="Hello")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_execute_records_tool_execution_and_follow_up_model_step() -> None:
+    """Record a successful tool call and the model's follow-up response."""
+
+    tool_call = ToolCall(
+        id="call-1",
+        name="multiply",
+        arguments={"a": 19, "b": 23},
+    )
+
+    tool_request_response = ModelResponse(
         provider="test-provider",
         model="test-model",
+        message=None,
+        finish_reason=FinishReason.TOOL_CALLS,
+        tool_calls=(tool_call,),
     )
-    messages = [
-        Message(role=MessageRole.USER, content="Hello"),
-    ]
 
-    with pytest.raises(AgentModelExecutionError, match="invalid response"):
-        await executor.execute(config, messages)
+    final_response = make_response("The result is 437.")
+
+    adapter = SequenceModelAdapter([tool_request_response, final_response])
+
+    model_registry = ModelRegistry()
+    model_registry.register(adapter)
+
+    tool_registry = ToolRegistry()
+
+    def multiply(a: float, b: float) -> float:
+        return a * b
+
+    tool_registry.register(
+        ToolDefinition(
+            name="multiply",
+            description="Multiply two numbers.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number"},
+                    "b": {"type": "number"},
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        ),
+        multiply,
+    )
+
+    executor = AgentExecutor(
+        model_registry=model_registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+        tool_registry=tool_registry,
+        tool_executor=ToolExecutor(tool_registry),
+    )
+
+    result = await executor.execute(
+        AgentRunConfig(
+            provider="test-provider",
+            model="test-model",
+            max_steps=3,
+        ),
+        [Message(role=MessageRole.USER, content="Calculate 19 * 23.")],
+    )
+
+    assert result.final_response == final_response
+    assert result.model_step_count == 2
+    assert result.tool_calls_executed == 1
+    assert result.successful_tool_calls == 1
+    assert result.failed_tool_calls == 0
+
+    first_step = result.steps[0]
+    second_step = result.steps[1]
+
+    assert first_step.step_number == 1
+    assert first_step.response == tool_request_response
+    assert len(first_step.tool_executions) == 1
+
+    execution = first_step.tool_executions[0]
+    assert execution.tool_name == "multiply"
+    assert execution.success is True
+    assert execution.result == 437.0
+
+    assert second_step.step_number == 2
+    assert second_step.response == final_response
+    assert second_step.tool_executions == ()
+
+    # The second model request must contain the tool result.
+    second_request_messages = adapter.requests[1].messages
+
+    assert second_request_messages[-1].role == MessageRole.TOOL
+    assert second_request_messages[-1].tool_call_id == "call-1"
+    assert second_request_messages[-1].content[0].text == "437"
+
+
+@pytest.mark.asyncio
+async def test_execute_records_failed_tool_execution() -> None:
+    """Record argument validation failures and pass them back to the model."""
+
+    tool_call = ToolCall(
+        id="call-2",
+        name="multiply",
+        arguments={"a": "19", "b": "23"},
+    )
+
+    tool_request_response = ModelResponse(
+        provider="test-provider",
+        model="test-model",
+        message=None,
+        finish_reason=FinishReason.TOOL_CALLS,
+        tool_calls=(tool_call,),
+    )
+
+    final_response = make_response("The calculation could not be completed.")
+
+    adapter = SequenceModelAdapter([tool_request_response, final_response])
+
+    model_registry = ModelRegistry()
+    model_registry.register(adapter)
+
+    tool_registry = ToolRegistry()
+
+    tool_registry.register(
+        ToolDefinition(
+            name="multiply",
+            description="Multiply two numbers.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number"},
+                    "b": {"type": "number"},
+                },
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
+        ),
+        lambda a, b: float(a) * float(b),
+    )
+
+    executor = AgentExecutor(
+        model_registry=model_registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+        tool_registry=tool_registry,
+        tool_executor=ToolExecutor(tool_registry),
+    )
+
+    result = await executor.execute(
+        AgentRunConfig(
+            provider="test-provider",
+            model="test-model",
+            max_steps=3,
+        ),
+        [Message(role=MessageRole.USER, content="Calculate 19 * 23.")],
+    )
+
+    assert result.model_step_count == 2
+    assert result.tool_calls_executed == 1
+    assert result.successful_tool_calls == 0
+    assert result.failed_tool_calls == 1
+
+    execution = result.steps[0].tool_executions[0]
+
+    assert execution.success is False
+    assert execution.error_type is not None
+    assert "Invalid arguments" in (execution.error_message or "")
+
+    # The follow-up model request receives the tool error message.
+    second_request_messages = adapter.requests[1].messages
+
+    assert second_request_messages[-1].role == MessageRole.TOOL
+    assert second_request_messages[-1].tool_call_id == "call-2"
+    assert "Invalid arguments" in second_request_messages[-1].content[0].text

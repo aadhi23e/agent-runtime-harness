@@ -1,4 +1,3 @@
-
 """Build normalized conversation context.
 
 Run from the repository root:
