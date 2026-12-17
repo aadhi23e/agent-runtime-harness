@@ -465,6 +465,18 @@ class OllamaAdapter:
             if message.role == MessageRole.TOOL and message.name:
                 normalized_message["tool_name"] = message.name
 
+            if message.tool_calls:
+                normalized_message["tool_calls"] = [
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": call["name"],
+                            "arguments": dict(call["arguments"]),
+                        },
+                    }
+                    for call in message.tool_calls
+                ]
+
             messages.append(normalized_message)
 
         payload: dict[str, object] = {
