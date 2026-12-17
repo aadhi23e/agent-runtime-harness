@@ -1,8 +1,6 @@
-
 # Tool Execution Engine
 
-The Tool Execution Engine manages locally registered Python tools and executes
-normalized tool calls produced by model adapters.
+The Tool Execution Engine manages locally registered Python tools and executes normalized tool calls produced by model adapters.
 
 It is part of the `agent-runtime-harness` SDK.
 
@@ -77,8 +75,7 @@ else:
     print(result.error_message)
 ```
 
-`ToolExecutor.execute()` is asynchronous, including when the registered
-function is synchronous.
+`ToolExecutor.execute()` is asynchronous, including when the registered function is synchronous.
 
 ## Execution limits
 
@@ -103,8 +100,7 @@ executor = ToolExecutor(
 )
 ```
 
-Output size is measured using the UTF-8 encoded JSON representation of the
-result. Results must be JSON-serializable.
+Output size is measured using the UTF-8 encoded JSON representation of the result. Results must be JSON-serializable.
 
 ## Execution behavior
 
@@ -114,17 +110,13 @@ result. Results must be JSON-serializable.
 - Exceptions are returned as failed `ToolExecutionResult` instances.
 - Timeouts are reported as `ToolExecutionTimeoutError`.
 - Oversized outputs are reported as `ToolOutputLimitError`.
-- Non-JSON-serializable outputs are reported as
-  `ToolOutputSerializationError`.
+- Non-JSON-serializable outputs are reported as `ToolOutputSerializationError`.
 
 ### Timeout limitation
 
-Cancelling a synchronous function running in a worker thread does not forcibly
-terminate the underlying function. It may continue running after the executor
-stops waiting for it.
+Cancelling a synchronous function running in a worker thread does not forcibly terminate the underlying function. It may continue running after the executor stops waiting for it.
 
-Process isolation and hard termination are outside the current Tool Engine
-scope.
+Process isolation and hard termination are outside the current Tool Engine scope.
 
 ## Responsibilities outside this component
 
@@ -136,6 +128,6 @@ The Tool Engine does not:
 - Select models or providers.
 - Implement MCP communication.
 - Provide a security sandbox for arbitrary Python code.
+- Own end-to-end execution tracing or observability.
 
-The Agent Runtime coordinates model requests, tool execution, and the agent
-loop. The Tool Engine provides the execution capability used by that Runtime.
+The Agent Runtime coordinates model requests, tool execution, and the agent loop. The Tool Engine provides the execution capability used by that Runtime.

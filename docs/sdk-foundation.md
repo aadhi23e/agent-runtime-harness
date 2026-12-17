@@ -1,31 +1,26 @@
-
 # SDK Foundation
 
 ## 1. Purpose
 
 Agent Runtime & Harness is a reusable Python SDK for developing AI agents.
 
-It provides common infrastructure for model communication, context management, tool execution, agent orchestration, memory, and observability.
+It provides common infrastructure for model communication, context management, tool execution, agent orchestration, persistence, and—starting with v0.7.0—observability.
 
-The SDK should allow developers to build agents without repeatedly implementing these capabilities in individual applications.
+The SDK allows developers to build agents without repeatedly implementing these capabilities in individual applications.
 
 ## 2. Design Principles
 
 ### Modularity
 
-Each component should have one clear responsibility.
-
-Components should be independently testable and reusable within the SDK.
+Each component has one clear responsibility. Components should be independently testable and reusable within the SDK.
 
 ### Reusability
 
-Components should not depend on a particular application or user interface.
+Components should not depend on a particular application, user interface, or deployment environment.
 
 ### Provider Independence
 
-The core runtime should not depend on a specific model provider.
-
-Provider-specific communication belongs in adapters.
+The core runtime should not depend on a specific model provider. Provider-specific communication belongs in adapters.
 
 ### Extensibility
 
@@ -40,19 +35,15 @@ Developers should be able to add custom:
 
 ### Testability
 
-Core functionality should be testable without requiring live model servers or external services.
-
-Mock implementations and deterministic tests should be used where appropriate.
+Core functionality should be testable without requiring live model servers or external services. Mock implementations and deterministic tests should be used where appropriate.
 
 ### Simplicity
 
-Prefer straightforward implementations over unnecessary abstractions.
-
-Introduce additional complexity only when a real requirement justifies it.
+Prefer straightforward implementations over unnecessary abstractions. Introduce additional complexity only when a real requirement justifies it.
 
 ## 3. Package Strategy
 
-The initial project will use one installable Python package with modular internals.
+The project uses one installable Python package with modular internals.
 
 ```text
 agent_runtime/
@@ -61,12 +52,11 @@ agent_runtime/
     tools/
     runtime/
     memory/
-    persistence/
-    observability/
-    sandbox/
-    mcp/
-    workflows/
-    multi_agent/
+    observability/       # v0.7.0
+    security/            # planned
+    mcp/                 # planned
+    workflows/           # planned
+    multi_agent/         # planned
 ```
 
 These are internal modules of one SDK, not independently published packages.
@@ -77,50 +67,53 @@ Individual components may be extracted into separate distributions in the future
 
 | Component | Owns | Does Not Own |
 |---|---|---|
-| Context | Model-ready context construction | Model inference |
-| Models | Provider communication | Agent orchestration |
-| Tools | Tool registration and execution | Deciding the agent's overall goal |
+| Context | Model-ready context construction and budgeting | Model inference or persistence |
+| Models | Provider communication and normalized model contracts | Agent orchestration |
+| Tools | Tool registration, validation, and execution | Agent goals and overall orchestration |
 | Runtime | Agent lifecycle and execution loop | Provider-specific HTTP communication |
-| Memory | Information storage and retrieval | Current request orchestration |
-| Persistence | Durable application state | Model generation |
-| Observability | Events, traces, and metrics | Business decisions |
-| Sandbox | Execution isolation | Agent reasoning |
+| Memory | Session and memory storage interfaces and implementations | Model generation or context construction |
+| Observability | Structured execution events, traces, and metrics | Agent business decisions |
+| Security | Permission and isolation mechanisms | Model reasoning |
 | MCP | External protocol communication | Internal tool implementation |
 | Workflows | Multi-step execution | Provider-specific communication |
+| Multi-Agent | Agent coordination and delegation | Provider implementation |
 
 ## 5. Interface Strategy
 
-Components should communicate through explicit interfaces and normalized data structures.
+Components communicate through explicit interfaces and normalized data structures.
 
 Examples:
 
 - Model adapters implement a common model interface.
-- Tools follow a common tool definition and execution contract.
-- Memory backends implement a common memory interface.
+- Tools follow common definition and execution contracts.
+- Memory backends implement storage protocols.
 - Observability integrations consume standardized events.
 - Sandbox backends implement a common execution interface.
+- External tool integrations should connect through the common tool contracts where appropriate.
 
 Internal implementation details should not leak into the public API unnecessarily.
 
 ## 6. Execution Strategy
 
-The SDK will use asynchronous execution for I/O-oriented operations where appropriate.
+The SDK uses asynchronous execution for I/O-oriented operations where appropriate.
 
-The runtime will support:
+The runtime supports:
 
 - Bounded execution.
 - Configurable limits.
-- Cancellation.
 - Consistent error handling.
-- Execution state tracking.
+- Optional session persistence.
+- Controlled tool execution.
+
+Cancellation, recovery, and advanced execution lifecycle management may be extended in later milestones.
 
 Synchronous integrations may be supported through controlled adapters or execution mechanisms.
 
 ## 7. Model Independence
 
-The SDK will use normalized model requests and responses.
+The SDK uses normalized model requests and responses.
 
-Provider adapters will handle differences in:
+Provider adapters handle differences in:
 
 - Request formats.
 - Response formats.
@@ -130,27 +123,58 @@ Provider adapters will handle differences in:
 - Multimodal input and output.
 - Provider errors.
 
-The SDK will use provider-native capabilities when available rather than unnecessarily recreating them.
+The SDK uses provider-native capabilities when available rather than unnecessarily recreating them.
 
-However, the runtime will own the validation and execution of requested tools.
+The runtime owns validation and orchestration of requested tools.
 
 ## 8. Tool Execution and Security
 
-Tools must be registered and executed through the SDK's tool execution system.
+Tools are registered and executed through the SDK's Tool Engine.
 
-Execution should support:
+Current execution support includes:
 
 - Argument validation.
 - Timeouts.
 - Error handling.
-- Permissions.
-- Execution tracking.
+- Output-size limits.
+- Normalized execution results.
 
-Potentially dangerous tools must use appropriate isolation and security controls.
+Permissions, approval policies, and process isolation belong to the planned Security milestone.
 
 The SDK should not provide unrestricted shell or arbitrary Python execution by default.
 
-## 9. Public API
+## 9. Memory and Persistence
+
+The Memory component provides storage protocols for sessions and long-term memory records.
+
+The initial implementation uses SQLite.
+
+The Agent Runtime can optionally use `SessionStore` to load and persist conversation history during execution.
+
+Storage implementations should remain independent of the Runtime and Context Engine.
+
+Automatic semantic retrieval, memory extraction, and memory-aware context construction are not currently implemented.
+
+## 10. Observability Strategy
+
+Observability is introduced in v0.7.0 as an optional component.
+
+It should provide:
+
+- Structured execution events.
+- Trace and correlation identifiers.
+- Model-call metrics.
+- Tool execution metrics.
+- Runtime execution summaries.
+- Pluggable recording and export mechanisms.
+
+Instrumentation must not change execution semantics. The SDK must remain usable without an observability backend.
+
+OpenTelemetry may be supported through an optional integration in the future; it is not a mandatory core dependency.
+
+Sensitive information such as API keys, credentials, and unrestricted prompt contents must not be recorded by default.
+
+## 11. Public API
 
 The public API should be:
 
@@ -159,8 +183,6 @@ The public API should be:
 - Documented.
 - Stable where possible.
 - Extensible without exposing unnecessary internals.
-
-Internal modules should not automatically become public APIs.
 
 The intended developer experience is:
 
@@ -177,9 +199,9 @@ result = await agent.run("Hello!")
 
 This is a design target, not an implemented API.
 
-## 10. Testing Strategy
+## 12. Testing Strategy
 
-Testing will be divided into:
+Testing is divided into:
 
 ### Unit Tests
 
@@ -195,7 +217,9 @@ Test complete agent executions.
 
 External provider tests should be optional so ordinary development does not require running every model server.
 
-## 11. Dependency Policy
+Observability tests should verify event correctness, optional behavior, and that instrumentation does not alter execution results.
+
+## 13. Dependency Policy
 
 Use established libraries where they solve a clear problem.
 
@@ -203,9 +227,9 @@ Prefer a small core dependency set.
 
 Avoid introducing large frameworks when the project is intended to implement and understand the underlying agent infrastructure.
 
-New dependencies should have a clear justification.
+New dependencies should have a clear justification. Optional integrations should not become mandatory core dependencies without a strong reason.
 
-## 12. Scope Boundaries
+## 14. Scope Boundaries
 
 This SDK provides agent infrastructure.
 
@@ -217,21 +241,23 @@ It does not own:
 - User-facing personal assistant features.
 - Model training.
 - Model inference server implementation.
+- Application-specific deployment infrastructure.
 
 Applications using the SDK own their application-specific concerns.
 
-## 13. Development Approach
+## 15. Development Approach
 
 Development follows an incremental process:
 
 1. Define the component's responsibility.
-2. Design its interface.
-3. Define input and output contracts.
-4. Implement the core functionality.
-5. Add unit tests.
-6. Create a working example.
-7. Document usage.
-8. Integrate it with other components.
-9. Add integration tests.
+2. Review dependencies and existing contracts.
+3. Design its interface.
+4. Define input and output contracts.
+5. Implement the core functionality.
+6. Add unit tests.
+7. Integrate with existing components where appropriate.
+8. Add integration tests.
+9. Update documentation and examples.
+10. Run quality checks before committing.
 
 Architecture should evolve based on implementation experience rather than speculative complexity.

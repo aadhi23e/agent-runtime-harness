@@ -1,15 +1,14 @@
-
 # Architecture
 
 ## 1. Overview
 
 Agent Runtime & Harness is a modular Python SDK for building and executing AI agents.
 
-The SDK provides reusable components for model communication, context management, tool execution, and agent orchestration.
+The SDK provides reusable components for model communication, context management, tool execution, agent orchestration, and persistence.
 
 It follows a modular architecture within a single installable Python package. Each component owns a specific responsibility and communicates with other components through defined interfaces.
 
-The architecture is designed to support additional capabilities such as memory, observability, security, MCP, workflows, and multi-agent orchestration as the SDK evolves.
+The architecture is designed to support additional capabilities such as observability, security, MCP, workflows, and multi-agent orchestration as the SDK evolves.
 
 ## 2. High-Level Architecture
 
@@ -22,19 +21,18 @@ flowchart TB
         CONTEXT["Context Engine"]
         MODELS["Model Layer"]
         TOOLS["Tool Engine"]
-
-        MEMORY["Memory & Persistence<br/>(Planned)"]
-        OBS["Observability<br/>(Planned)"]
-        SECURITY["Security & Sandbox<br/>(Planned)"]
-        MCP["MCP Integration<br/>(Planned)"]
-        WORKFLOW["Workflow Engine<br/>(Planned)"]
-        MULTI["Multi-Agent Orchestration<br/>(Planned)"]
+        MEMORY["Memory & Persistence"]
+        OBS["Observability (planned)"]
+        SECURITY["Security & Sandbox (planned)"]
+        MCP["MCP Integration (planned)"]
+        WORKFLOW["Workflow Engine (planned)"]
+        MULTI["Multi-Agent Orchestration (planned)"]
 
         RUNTIME --> CONTEXT
         RUNTIME --> MODELS
         RUNTIME --> TOOLS
+        RUNTIME --> MEMORY
 
-        RUNTIME -.-> MEMORY
         RUNTIME -.-> OBS
         RUNTIME -.-> SECURITY
         RUNTIME -.-> WORKFLOW
@@ -46,18 +44,18 @@ flowchart TB
     APP --> RUNTIME
 
     MODELS --> PROVIDERS["Ollama / llama.cpp / Other Providers"]
-    MEMORY -.-> STORAGE["Storage Backends"]
+    MEMORY --> STORAGE["SQLite"]
     SECURITY -.-> EXECUTION["Controlled Execution Environment"]
     MCP -.-> SERVERS["External MCP Servers"]
 ```
 
-Solid connections represent the currently implemented core architecture. Dashed connections represent planned integrations.
+Solid connections represent implemented component relationships. Dashed connections represent planned integrations.
 
 ## 3. Main Components
 
 ### Agent Runtime
 
-The execution coordinator responsible for controlling an agent run.
+Coordinates an agent run.
 
 Current responsibilities:
 
@@ -70,21 +68,14 @@ Current responsibilities:
 - Coordinate tool execution.
 - Maintain conversation state during execution.
 - Enforce model-step and tool-call limits.
-- Return the final model response.
+- Optionally load and persist session messages through Memory.
 - Normalize runtime execution failures.
 
-The runtime depends on the Context Engine, Model Layer, and Tool Engine rather than implementing their underlying responsibilities.
-
-Future capabilities:
-
-- Persistent execution state.
-- Runtime event emission.
-- Execution cancellation and recovery.
-- Workflow and multi-agent coordination.
+The runtime depends on the Context Engine, Model Layer, Tool Engine, and optional Memory interfaces rather than implementing their underlying responsibilities.
 
 ### Context Engine
 
-Prepares and manages model-ready context from structured information supplied by the runtime or application.
+Prepares model-ready context from structured information supplied by the runtime or application.
 
 Current responsibilities:
 
@@ -99,13 +90,6 @@ Current responsibilities:
 - Report budget status and dropped messages.
 
 Current token estimation uses an approximate implementation. A token-counting abstraction allows more accurate implementations to be introduced later.
-
-Future capabilities:
-
-- Model-assisted summarization.
-- Semantic history selection.
-- Tool-call-aware history management.
-- Provider-specific token counting.
 
 The Context Engine does not retrieve documents, query memory, or call models. The runtime or application supplies the information that needs to be included in context.
 
@@ -130,9 +114,7 @@ Initial provider integrations:
 - Ollama.
 - llama.cpp.
 
-The Model Layer translates normalized requests into provider-specific API requests.
-
-It does not manage the agent execution loop or execute local tools.
+The Model Layer translates normalized requests into provider-specific API requests. It does not manage the agent execution loop or execute local tools.
 
 ### Tool Engine
 
@@ -149,39 +131,39 @@ Current responsibilities:
 - Enforce tool output-size limits.
 - Return normalized execution results.
 
-Future capabilities:
+Future capabilities include tool permissions, approval policies, execution isolation, and remote tool integrations.
 
-- Tool permissions.
-- Approval policies.
-- Execution isolation.
-- Remote tool integrations.
+### Memory and Persistence
 
-### Memory and Persistence (Planned)
+Provides persistence interfaces and an initial SQLite implementation.
 
-Manages information across executions and sessions.
+Current responsibilities:
+
+- Create and manage sessions.
+- Store and retrieve session messages.
+- Create, retrieve, search, and delete long-term memory records.
+- Serialize and deserialize persisted data.
+- Provide storage protocols for alternative implementations.
+- Integrate session history with the Agent Runtime through `SessionStore`.
+
+Current limitations include the absence of automatic semantic memory retrieval, memory extraction, and memory-aware context construction.
+
+### Observability (v0.7.0 — planned)
+
+Makes agent executions inspectable and measurable.
 
 Planned responsibilities:
 
-- Store conversation history.
-- Retrieve relevant memories.
-- Manage persistent execution state.
-- Support execution checkpoints and recovery.
+- Structured execution events.
+- Execution tracing and correlation identifiers.
+- Model-call timing and usage metrics.
+- Tool execution metrics and outcomes.
+- Runtime execution summaries.
+- Pluggable event recording and export interfaces.
 
-### Observability (Planned)
+The initial design will keep observability optional and avoid requiring OpenTelemetry.
 
-Makes agent executions inspectable.
-
-Planned responsibilities:
-
-- Structured logging.
-- Runtime events.
-- Execution traces.
-- Model and tool timing.
-- Token usage where available.
-- Execution metrics.
-- Error reporting.
-
-### Security and Sandbox (Planned)
+### Security and Sandbox (planned)
 
 Provides controls for potentially risky operations.
 
@@ -195,7 +177,7 @@ Planned responsibilities:
 
 A permission check is not equivalent to process isolation. Actual sandboxing requires an appropriate isolated execution environment.
 
-### MCP Integration (Planned)
+### MCP Integration (planned)
 
 Connects the SDK to external MCP-compatible servers.
 
@@ -210,7 +192,7 @@ Planned responsibilities:
 
 MCP tools should eventually be exposed to the runtime through the common tool interface.
 
-### Workflow Engine (Planned)
+### Workflow Engine (planned)
 
 Provides controlled multi-step execution.
 
@@ -222,7 +204,7 @@ Planned responsibilities:
 - Step retries.
 - Checkpointing and resume.
 
-### Multi-Agent Orchestration (Planned)
+### Multi-Agent Orchestration (planned)
 
 Provides coordination between multiple agents.
 
@@ -243,19 +225,21 @@ The current agent execution follows this sequence:
 flowchart TD
     A["Application submits messages and configuration"]
     B["Agent Runtime validates inputs"]
-    C["Resolve model adapter"]
-    D["Context Engine builds model-ready context"]
-    E["Runtime creates ModelRequest"]
-    F["Model Layer generates response"]
-    G{"Tool calls returned?"}
-    H["Runtime checks tool-call limits"]
-    I["Tool Engine executes tools"]
-    J["Runtime appends tool results"]
-    K["Return final ModelResponse"]
+    C["Optionally load session history"]
+    D["Resolve model adapter"]
+    E["Context Engine builds model-ready context"]
+    F["Runtime creates ModelRequest"]
+    G["Model Layer generates response"]
+    H{"Tool calls returned?"}
+    I["Runtime checks tool-call limits"]
+    J["Tool Engine executes tools"]
+    K["Runtime appends tool results"]
+    L["Persist final response when session persistence is enabled"]
+    M["Return final ModelResponse"]
 
-    A --> B --> C --> D --> E --> F --> G
-    G -->|Yes| H --> I --> J --> D
-    G -->|No| K
+    A --> B --> C --> D --> E --> F --> G --> H
+    H -->|Yes| I --> J --> K --> E
+    H -->|No| L --> M
 ```
 
 The execution loop is bounded by:
@@ -269,7 +253,7 @@ The Context Engine applies its configured context budget independently.
 
 The SDK uses provider-native tool-calling capabilities where supported.
 
-The runtime owns the orchestration process, while the Tool Engine owns local tool execution.
+The runtime owns orchestration, while the Tool Engine owns local tool execution.
 
 The process is:
 
@@ -294,53 +278,37 @@ The SDK must not assume that all providers or models support tool calling.
 - The Context Engine prepares model-ready messages.
 - The Model Layer communicates with model providers.
 - The Tool Engine handles local Python tool execution.
-- The runtime supplies available tool definitions to the Model Layer.
-- The runtime maintains the conversation during a tool-calling cycle.
-- Future Memory components will provide stored information to the runtime.
-- Future Observability components will expose execution information.
+- Memory provides persistence through storage protocols.
+- The runtime optionally loads and persists session messages.
+- The Context Engine constructs context from information supplied to it; it does not independently fetch data.
+- Observability is planned to consume structured execution information without owning agent business logic.
 - Future MCP integrations will connect external tools to the Tool Engine.
-
-The Context Engine constructs model-ready context from the information supplied to it. It does not independently fetch information from other components.
 
 ## 7. Architectural Decisions
 
 ### Single Package, Modular Internals
 
-The SDK is distributed as one installable Python package.
-
-Components are separated into modules rather than independently published packages.
-
-This simplifies development, testing, integration, and version management.
+The SDK is distributed as one installable Python package. Components are separated into modules rather than independently published packages.
 
 ### Interface-Based Design
 
-Components communicate through defined interfaces.
-
-Provider-specific, storage-specific, and tool-specific implementations should be replaceable without requiring changes throughout the runtime.
+Components communicate through defined interfaces. Provider-specific, storage-specific, and tool-specific implementations should be replaceable without requiring changes throughout the runtime.
 
 ### Async-First Execution
 
-The runtime and I/O-oriented components use asynchronous interfaces where appropriate.
-
-Synchronous tools are supported through controlled execution.
+The runtime and I/O-oriented components use asynchronous interfaces where appropriate. Synchronous tools are supported through controlled execution.
 
 ### Provider Independence
 
-The runtime does not contain provider-specific HTTP logic or response parsing.
-
-Those responsibilities belong to model adapters.
+The runtime does not contain provider-specific HTTP logic or response parsing. Those responsibilities belong to model adapters.
 
 ### Normalized Contracts
 
 Shared structures such as messages, model requests, model responses, tool calls, and tool definitions are defined centrally and reused across components.
 
-This avoids duplicate contracts and keeps component boundaries consistent.
-
 ### Incremental Implementation
 
-Components are implemented and tested progressively.
-
-Integration happens throughout development rather than only at the end.
+Components are implemented and tested progressively. Integration happens throughout development rather than only at the end.
 
 ## 8. Current Scope
 
@@ -359,8 +327,11 @@ The implemented SDK currently provides:
 - Bounded agent execution.
 - Model and tool orchestration.
 - Runtime configuration and error handling.
+- Session and long-term memory storage protocols.
+- SQLite persistence for sessions, messages, and memory records.
+- Optional runtime session-history loading and persistence.
 
-The current implementation focuses on a reusable agent execution foundation rather than a complete production agent platform.
+Observability, security and sandboxing, MCP integration, workflows, and multi-agent orchestration remain future milestones.
 
 ## 9. Future Applications
 

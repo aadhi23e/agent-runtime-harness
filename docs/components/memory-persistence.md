@@ -1,62 +1,58 @@
 # Memory & Persistence
 
-## 1. Overview
-
-The Memory component provides persistent storage for conversation sessions, messages, and long-term memory records.
+The Memory component provides persistent storage for conversation sessions, session messages, and long-term memory records.
 
 It allows applications built with Agent Runtime & Harness to preserve conversation history across executions and retrieve previously stored information.
 
-The component is designed around storage protocols, keeping persistence implementations independent of the Agent Runtime and Context Engine.
+The component is based on storage protocols so persistence implementations can be replaced without coupling storage details to the Agent Runtime or Context Engine.
 
-The initial implementation uses SQLite as its persistence backend.
+The initial implementation uses SQLite.
 
-## 2. Responsibilities
+## Responsibilities
 
 The Memory component is responsible for:
 
-- Managing persistent conversation sessions.
+- Creating, retrieving, updating, and deleting sessions.
 - Storing and retrieving session messages.
-- Creating, updating, searching, and deleting memory records.
+- Creating, retrieving, searching, and deleting memory records.
 - Serializing and deserializing persisted data.
-- Providing storage interfaces that can support alternative backends.
+- Providing storage protocols for alternative backends.
 
 It does not execute agents, construct model context, or perform model inference.
 
-## 3. Architecture
+## Storage protocols
 
-The Memory component exposes two primary protocols:
+The component exposes two primary protocols.
 
 ### SessionStore
 
 Responsible for conversation session persistence.
 
-Operations:
-
-- `create()` — create a session.
-- `get_session()` — retrieve a session by ID.
-- `update()` — update session metadata and timestamps.
-- `delete_session()` — delete a session and its messages.
-- `append_message()` — append a message to a session.
-- `list_messages()` — retrieve session messages in chronological order.
+| Operation | Purpose |
+|---|---|
+| `create()` | Create a session |
+| `get_session()` | Retrieve a session by ID |
+| `update()` | Update a session |
+| `delete_session()` | Delete a session and its messages |
+| `append_message()` | Append a message to a session |
+| `list_messages()` | Retrieve session messages in chronological order |
 
 ### MemoryStore
 
 Responsible for long-term memory record persistence.
 
-Operations:
+| Operation | Purpose |
+|---|---|
+| `save()` | Create or update a memory record |
+| `get_memory()` | Retrieve a memory record by ID |
+| `search()` | Retrieve records using explicit query filters |
+| `delete_memory()` | Delete a memory record |
 
-- `save()` — create or update a memory record.
-- `get_memory()` — retrieve a memory record by ID.
-- `search()` — retrieve records using explicit query filters.
-- `delete_memory()` — delete a memory record.
+`SQLiteMemoryStore` implements both protocols.
 
-Both protocols are implemented by `SQLiteMemoryStore`.
+## Runtime integration
 
-## 4. Runtime Integration
-
-The Agent Runtime coordinates session persistence during execution.
-
-A `SessionStore` implementation can be injected into `AgentExecutor`:
+The Agent Runtime can use an injected `SessionStore` to load and persist conversation history.
 
 ```python
 executor = AgentExecutor(
@@ -91,33 +87,19 @@ The session must exist before execution. Applications create sessions through `S
 
 When no session ID is supplied, the executor retains its stateless execution behavior.
 
-## 5. Component Boundaries
+The current runtime integration uses `SessionStore`. Long-term `MemoryStore` retrieval is not automatically injected into runtime context.
 
-The Memory component follows clear separation of responsibilities.
+## SQLite backend
 
-| Component | Responsibility |
-|---|---|
-| Agent Runtime | Coordinates session loading and message persistence |
-| Memory | Defines storage protocols and persistence implementations |
-| Context Engine | Builds model-ready context |
-| Model Layer | Handles model communication and generation |
-| Tool Engine | Executes registered tools |
+`SQLiteMemoryStore` provides the initial persistence implementation using Python's built-in `sqlite3` module.
 
-The Context Engine does not access the database directly.
+It stores:
 
-The Runtime coordinates the flow between persistence and context construction.
+- Session records.
+- Session messages.
+- Long-term memory records.
 
-## 6. SQLite Backend
-
-`SQLiteMemoryStore` provides the initial persistent storage implementation using Python's built-in `sqlite3` module.
-
-The backend stores:
-
-- Sessions
-- Session messages
-- Long-term memory records
-
-Messages and memory metadata are serialized as JSON.
+Structured message content, tool calls, metadata, and tags are serialized as JSON.
 
 Session messages are associated with their parent session through a foreign-key relationship with cascading deletion.
 
@@ -130,18 +112,15 @@ await store.initialize()
 
 Database operations use asynchronous wrappers around synchronous SQLite operations.
 
-The initial implementation uses a file-backed database. In-memory SQLite databases are not supported.
+The initial implementation requires a file-backed database. In-memory SQLite databases are not supported.
 
-## 7. Error Handling
+## Error handling
 
-Memory defines a dedicated exception hierarchy:
+The Memory component defines persistence-related errors, including:
 
-- `MemoryError`
-- `MemoryRecordError`
-- `SessionNotFoundError`
-- `MemoryNotFoundError`
 - `MemoryPersistenceError`
 - `MemorySerializationError`
+- `SessionNotFoundError`
 
 The Agent Runtime exposes runtime-level errors for session integration:
 
@@ -150,28 +129,29 @@ The Agent Runtime exposes runtime-level errors for session integration:
 
 Persistence failures are translated into runtime-level errors when they occur during session loading or message persistence.
 
-## 8. Current Limitations
+## Component boundaries
 
-The initial implementation intentionally focuses on reliable persistence rather than advanced memory intelligence.
+| Component | Responsibility |
+|---|---|
+| Agent Runtime | Coordinates session loading and message persistence |
+| Memory | Defines storage protocols and persistence implementations |
+| Context Engine | Builds model-ready context |
+| Model Layer | Handles model communication and generation |
+| Tool Engine | Executes registered tools |
 
-Current limitations:
+The Context Engine does not access the database directly. The Runtime coordinates the flow between persistence and context construction.
+
+## Current limitations
 
 - SQLite is the only provided persistence backend.
 - Session creation is handled by the application.
 - Session persistence is incremental rather than transactional across an entire agent execution.
 - Long-term memory retrieval is not automatically integrated into context construction.
-- Semantic memory search and automatic memory extraction are not implemented.
-- Advanced conversation summarization and memory consolidation are future capabilities.
+- Semantic memory search, automatic memory extraction, and memory consolidation are not implemented.
+- Advanced conversation summarization and execution recovery are not implemented.
 
-## 9. Future Improvements
+## Future improvements
 
-Potential extensions include:
-
-- Additional storage backends.
-- Memory-aware context construction.
-- Semantic retrieval and vector-based search.
-- Memory extraction and consolidation.
-- Conversation summarization.
-- Execution recovery and persistence consistency improvements.
+Potential extensions include additional storage backends, memory-aware context construction, semantic retrieval, memory extraction and consolidation, conversation summarization, and stronger execution recovery.
 
 These capabilities should build on the existing protocols without coupling storage implementations to the Runtime or Context Engine.
