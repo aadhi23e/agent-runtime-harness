@@ -40,6 +40,7 @@ from agent_runtime.runtime.errors import (
     AgentToolExecutionError,
 )
 from agent_runtime.runtime.results import AgentRunResult, AgentStepResult
+from agent_runtime.security import SecurityContext
 from agent_runtime.tools import (
     ToolExecutionResult,
     ToolExecutor,
@@ -81,12 +82,21 @@ class AgentExecutor:
         developer_instructions: str | None = None,
         budget: ContextBudget | None = None,
         session_id: str | None = None,
+        security_context: SecurityContext | None = None,
     ) -> AgentRunResult:
         """Run a bounded model/tool orchestration loop and emit lifecycle events."""
 
         self._validate_execution_inputs(config, messages)
 
         run_id = new_run_id()
+
+        runtime_security_context = SecurityContext(
+            principal_id=(
+                security_context.principal_id if security_context is not None else None
+            ),
+            run_id=run_id,
+        )
+
         await self._emit_event(
             EventType.RUN_STARTED,
             run_id,
@@ -108,6 +118,7 @@ class AgentExecutor:
                 developer_instructions=developer_instructions,
                 budget=budget,
                 session_id=session_id,
+                security_context=runtime_security_context,
             )
         except Exception as exc:
             await self._emit_event(
@@ -145,6 +156,7 @@ class AgentExecutor:
         developer_instructions: str | None,
         budget: ContextBudget | None,
         session_id: str | None,
+        security_context: SecurityContext,
     ) -> AgentRunResult:
         """Execute the orchestration loop for an already-started run."""
 
@@ -288,7 +300,10 @@ class AgentExecutor:
                     )
 
                     try:
-                        result = await self._tool_executor.execute(tool_call)
+                        result = await self._tool_executor.execute(
+                            tool_call,
+                            security_context=security_context,
+                        )
                     except Exception as exc:
                         await self._emit_event(
                             EventType.TOOL_EXECUTION_COMPLETED,
