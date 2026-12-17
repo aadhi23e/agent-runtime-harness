@@ -1,4 +1,3 @@
-
 """Streaming model generation using normalized Ollama events.
 
 Run from the repository root:
@@ -19,7 +18,6 @@ from agent_runtime.models import (
     ReasoningConfig,
     StreamEventType,
 )
-
 
 MODEL_NAME = "qwen3.5:2b"
 
@@ -51,7 +49,6 @@ async def main() -> None:
         print(f"Model: {MODEL_NAME}\n")
 
         async for event in adapter.stream(request):
-
             if event.type == StreamEventType.MESSAGE_START:
                 print("Generation started.\n")
 

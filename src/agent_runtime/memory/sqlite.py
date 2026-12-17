@@ -439,7 +439,7 @@ class SQLiteMemoryStore:
                     (self._timestamp(datetime.now(UTC)), session_id),
                 )
 
-        except (SessionNotFoundError, MemorySerializationError):
+        except SessionNotFoundError, MemorySerializationError:
             raise
         except sqlite3.Error as exc:
             raise MemoryPersistenceError("Could not append session message.") from exc

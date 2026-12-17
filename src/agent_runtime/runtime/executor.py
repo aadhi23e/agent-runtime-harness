@@ -28,6 +28,7 @@ from agent_runtime.runtime.errors import (
     AgentToolCallLimitExceededError,
     AgentToolExecutionError,
 )
+from agent_runtime.runtime.results import AgentRunResult, AgentStepResult
 from agent_runtime.tools import (
     ToolExecutionResult,
     ToolExecutor,
@@ -67,11 +68,13 @@ class AgentExecutor:
         developer_instructions: str | None = None,
         budget: ContextBudget | None = None,
         session_id: str | None = None,
-    ) -> ModelResponse:
+    ) -> AgentRunResult:
         """Run a bounded model/tool orchestration loop.
 
         When session_id is provided, messages are treated as new messages
         for that session. Existing session history is loaded automatically.
+
+        The result records every model invocation and its tool executions.
         """
 
         self._validate_execution_inputs(config, messages)
@@ -79,6 +82,7 @@ class AgentExecutor:
         if session_id is not None:
             if not isinstance(session_id, str) or not session_id.strip():
                 raise AgentConfigurationError("session_id must be a non-empty string")
+
             session_id = session_id.strip()
 
             if self._session_store is None:
@@ -107,9 +111,10 @@ class AgentExecutor:
                 await self._persist_session_message(session_id, message)
                 conversation.append(message)
 
+        steps: list[AgentStepResult] = []
         tool_calls_executed = 0
 
-        for step in range(1, config.max_steps + 1):
+        for step_number in range(1, config.max_steps + 1):
             try:
                 built_context = self._context_builder.build(
                     conversation,
@@ -165,11 +170,14 @@ class AgentExecutor:
                     )
 
                 assistant_tool_message = self._build_assistant_tool_message(response)
+
                 await self._persist_and_append(
                     conversation,
                     assistant_tool_message,
                     session_id,
                 )
+
+                step_tool_executions: list[ToolExecutionResult] = []
 
                 for tool_call in response.tool_calls:
                     try:
@@ -185,21 +193,39 @@ class AgentExecutor:
                             "expected ToolExecutionResult"
                         )
 
+                    step_tool_executions.append(result)
+                    tool_calls_executed += 1
+
                     tool_result_message = self._build_tool_result_message(result)
+
                     await self._persist_and_append(
                         conversation,
                         tool_result_message,
                         session_id,
                     )
-                    tool_calls_executed += 1
 
-                if step == config.max_steps:
+                steps.append(
+                    AgentStepResult(
+                        step_number=step_number,
+                        response=response,
+                        tool_executions=tuple(step_tool_executions),
+                    )
+                )
+
+                if step_number == config.max_steps:
                     raise AgentStepLimitExceededError(
                         f"Agent reached its maximum of {config.max_steps} "
                         "model steps while tool calls were still pending"
                     )
 
                 continue
+
+            steps.append(
+                AgentStepResult(
+                    step_number=step_number,
+                    response=response,
+                )
+            )
 
             if response.message is not None:
                 await self._persist_and_append(
@@ -208,7 +234,10 @@ class AgentExecutor:
                     session_id,
                 )
 
-            return response
+            return AgentRunResult(
+                final_response=response,
+                steps=tuple(steps),
+            )
 
         raise AgentStepLimitExceededError(
             f"Agent exceeded its maximum of {config.max_steps} model steps"
@@ -225,12 +254,14 @@ class AgentExecutor:
 
         try:
             session = await self._session_store.get_session(session_id)
+
             if session is None:
                 raise AgentSessionNotFoundError(
                     f"Session {session_id!r} does not exist"
                 )
 
             return list(await self._session_store.list_messages(session_id))
+
         except AgentSessionNotFoundError:
             raise
         except Exception as exc:

@@ -1,4 +1,3 @@
-
 """Run a basic agent without tools or persistent sessions."""
 
 import asyncio
@@ -22,11 +21,7 @@ def get_message_text(message: Message | None) -> str:
     if isinstance(message.content, str):
         return message.content
 
-    parts = [
-        part.text
-        for part in message.content
-        if hasattr(part, "text")
-    ]
+    parts = [part.text for part in message.content if hasattr(part, "text")]
     return "\n".join(parts) or "(No text content.)"
 
 
@@ -51,7 +46,7 @@ async def main() -> None:
             max_steps=3,
             generation=GenerationConfig(
                 temperature=0.2,
-                max_output_tokens=256,
+                max_output_tokens=512,
             ),
         )
 
@@ -62,17 +57,17 @@ async def main() -> None:
             ),
         ]
 
-        response = await agent.execute(
+        result = await agent.execute(
             config,
             messages,
             system_instructions=(
                 "You are a helpful AI engineering assistant. "
                 "Explain technical concepts clearly."
             ),
-            developer_instructions=(
-                "Be accurate and use concise examples."
-            ),
+            developer_instructions=("Be accurate and use concise examples."),
         )
+
+        response = result.final_response
 
         print("Agent response")
         print("=" * 60)
@@ -83,6 +78,8 @@ async def main() -> None:
         print(f"Provider: {response.provider}")
         print(f"Model: {response.model}")
         print(f"Finish reason: {response.finish_reason}")
+        print(f"Model steps: {result.model_step_count}")
+        print(f"Tool calls executed: {result.tool_calls_executed}")
 
         if response.usage is not None:
             print(f"Input tokens: {response.usage.input_tokens}")

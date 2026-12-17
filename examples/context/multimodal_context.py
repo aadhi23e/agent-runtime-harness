@@ -1,4 +1,3 @@
-
 """Represent text and multimodal content in normalized messages.
 
 Run from the repository root:
@@ -24,9 +23,7 @@ def main() -> None:
         Message(
             role=MessageRole.USER,
             content=[
-                TextContent(
-                    text="Describe this image and explain what is happening."
-                ),
+                TextContent(text="Describe this image and explain what is happening."),
                 ImageContent(
                     uri="file:///tmp/agent-runtime-diagram.png",
                     detail="high",
@@ -36,9 +33,7 @@ def main() -> None:
         Message(
             role=MessageRole.USER,
             content=[
-                TextContent(
-                    text="Use this document as additional context."
-                ),
+                TextContent(text="Use this document as additional context."),
                 FileContent(
                     uri="file:///tmp/agent-runtime-notes.pdf",
                     mime_type="application/pdf",

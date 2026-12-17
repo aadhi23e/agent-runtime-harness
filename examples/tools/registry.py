@@ -1,4 +1,3 @@
-
 """Register and manage tools independently of the agent runtime.
 
 Run from the repository root:

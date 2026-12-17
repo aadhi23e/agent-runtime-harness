@@ -54,3 +54,25 @@
 - Tool execution isolation is not yet provided.
 - Context token estimation remains approximate.
 - Memory, persistence, dedicated observability, security, MCP, workflows, and multi-agent orchestration are planned for later releases.
+
+## [Unreleased]
+
+### Added
+
+- Structured agent execution results through `AgentRunResult`.
+- Per-model-invocation execution details through `AgentStepResult`.
+- Tool execution history associated with individual model steps.
+- Aggregated model-step and tool-execution counts.
+- Successful and failed tool-execution summaries.
+
+### Improved
+
+- Runtime execution result inspection.
+- Runtime examples updated to use the structured execution result API.
+
+### Notes
+
+- `AgentExecutor.execute()` returns `AgentRunResult` instead of `ModelResponse`.
+- The final model response is accessible through `AgentRunResult.final_response`.
+- Individual model invocations and their tool executions are accessible through `AgentRunResult.steps`.
+- Execution failures still raise runtime exceptions; partial run-result recovery is not yet supported.

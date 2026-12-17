@@ -1,4 +1,3 @@
-
 """Concurrent model generation using the Ollama adapter.
 
 Run from the repository root:
@@ -20,7 +19,6 @@ from agent_runtime.models import (
     ModelRequest,
     OllamaAdapter,
 )
-
 
 MODEL_NAME = "llama3.2:3b"
 
@@ -97,10 +95,7 @@ async def main() -> None:
         registry.register(adapter)
         model = registry.get("ollama")
 
-        requests = [
-            build_request(prompt)
-            for prompt in PROMPTS
-        ]
+        requests = [build_request(prompt) for prompt in PROMPTS]
 
         print(f"Provider: {model.provider}")
         print(f"Model: {MODEL_NAME}")
