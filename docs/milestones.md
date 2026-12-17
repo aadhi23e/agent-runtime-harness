@@ -1,7 +1,7 @@
 
 # Development Milestones
 
-This document tracks the planned releases of Agent Runtime & Harness.
+This document tracks the development and release progress of Agent Runtime & Harness.
 
 Each milestone represents a meaningful improvement to the SDK.
 
@@ -9,22 +9,24 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 
 ## Release Roadmap
 
-| Version | Milestone | Main Deliverable |
-|---|---|---|
-| v0.1.0 | SDK Foundation | Package structure, core interfaces, development setup |
-| v0.2.0 | Context Engine | Context construction, message management, token budgeting |
-| v0.3.0 | Model Layer | Normalized model interface and initial provider adapters |
-| v0.4.0 | Tool Engine | Tool registration, validation, and execution |
-| v0.5.0 | Agent Runtime | First complete tool-using agent |
-| v0.6.0 | Memory & Persistence | Sessions, long-term memory foundations, execution persistence |
-| v0.7.0 | Observability | Events, logs, traces, and execution metrics |
-| v0.8.0 | Security & MCP | Tool permissions, sandbox integration, MCP client |
-| v0.9.0 | Workflows & Multi-Agent | Workflow execution and agent coordination |
-| v1.0.0 | Stable SDK | Stabilized API, documentation, testing, and packaging |
+| Version | Milestone | Status | Main Deliverable |
+|---|---|---|---|
+| v0.1.0 | SDK Foundation | Completed | Package structure, core interfaces, development setup |
+| v0.2.0 | Context Engine | Completed | Context construction, message management, token budgeting |
+| v0.3.0 | Model Layer | Completed | Normalized model interface and provider adapters |
+| v0.4.0 | Tool Engine | Completed | Tool registration, validation, and execution |
+| v0.5.0 | Agent Runtime | In Progress | First complete tool-using agent |
+| v0.6.0 | Memory & Persistence | Planned | Sessions, memory foundations, execution persistence |
+| v0.7.0 | Observability | Planned | Events, logs, traces, and execution metrics |
+| v0.8.0 | Security & MCP | Planned | Tool permissions, sandbox integration, MCP client |
+| v0.9.0 | Workflows & Multi-Agent | Planned | Workflow execution and agent coordination |
+| v1.0.0 | Stable SDK | Planned | Stabilized API, documentation, testing, and packaging |
 
 ## Milestone Details
 
 ### v0.1.0 — SDK Foundation
+
+**Status: Completed**
 
 - Repository and package structure.
 - Development dependencies.
@@ -35,6 +37,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 - Initial CI setup.
 
 ### v0.2.0 — Context Engine
+
+**Status: Completed**
 
 - Normalized message and content structures.
 - Text, image, and file-reference content.
@@ -49,6 +53,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 - Public API verification.
 
 ### v0.3.0 — Model Layer
+
+**Status: Completed**
 
 - Normalized model request and response structures.
 - Model adapter interface.
@@ -66,26 +72,52 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 
 ### v0.4.0 — Tool Engine
 
+**Status: Completed**
+
 - Tool definitions.
 - Tool registry.
-- Schema generation and validation.
-- Tool execution.
-- Timeouts and error handling.
-- Built-in tool examples.
+- JSON Schema argument validation.
+- Synchronous and asynchronous tool execution.
+- Execution timeouts.
+- Output-size limits.
+- Error handling.
+- Tool execution result contracts.
+- Unit tests.
 
 ### v0.5.0 — Agent Runtime
 
-- Agent configuration.
-- Execution state.
-- Agent lifecycle.
+**Status: In Progress**
+
+Goal: Provide a bounded agent execution loop that coordinates model generation, context construction, and local tool execution.
+
+Completed work:
+
+- Agent run configuration.
+- Model provider resolution.
+- Context construction integration.
+- Model request and response integration.
 - Bounded execution loop.
 - Model and tool coordination.
-- Basic execution events.
-- Integration tests.
+- Assistant tool-call history preservation.
+- Tool result integration.
+- Maximum model-step limit.
+- Maximum cumulative tool-call limit.
+- Runtime exception hierarchy.
+- Failure handling and validation.
+- Runtime integration and edge-case tests.
+- Ollama tool-using agent example.
 
-**Target:** A developer can build and run a working tool-using agent.
+Remaining work:
+
+- Documentation and public API review.
+- Final validation.
+- Release preparation.
+
+**Target:** A developer can build and run a working tool-using agent using the SDK.
 
 ### v0.6.0 — Memory and Persistence
+
+**Status: Planned**
 
 - Session history.
 - Persistent execution records.
@@ -95,6 +127,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 - Recovery support.
 
 ### v0.7.0 — Observability
+
+**Status: Planned**
 
 - Structured logging.
 - Runtime events.
@@ -106,6 +140,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 
 ### v0.8.0 — Security and MCP
 
+**Status: Planned**
+
 - Tool permissions.
 - Approval policies.
 - Sandbox integration.
@@ -115,6 +151,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 
 ### v0.9.0 — Workflows and Multi-Agent
 
+**Status: Planned**
+
 - Sequential workflows.
 - Conditional execution.
 - Workflow state.
@@ -123,6 +161,8 @@ Versions may be adjusted as implementation and integration reveal new requiremen
 - Multi-agent execution tracing.
 
 ### v1.0.0 — Stable SDK
+
+**Status: Planned**
 
 - Stable public API.
 - Complete core documentation.
@@ -142,6 +182,7 @@ A release should have:
 - Updated documentation.
 - No known critical regressions.
 - A clear changelog entry.
+- Verified public API exports where applicable.
 
 A planned feature should not be marked complete merely because its interface has been created.
 
