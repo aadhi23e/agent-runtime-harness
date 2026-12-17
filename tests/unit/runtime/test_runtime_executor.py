@@ -12,13 +12,20 @@ from agent_runtime.context import (
 )
 from agent_runtime.models import (
     FinishReason,
+    GenerationConfig,
     ModelRegistry,
     ModelResponse,
+    ReasoningConfig,
     ToolDefinition,
 )
 from agent_runtime.models.capabilities import ModelCapabilities
 from agent_runtime.models.contracts import ModelRequest, ToolCall
 from agent_runtime.models.streaming import ModelStreamEvent
+from agent_runtime.observability import (
+    EventType,
+    InMemoryEventRecorder,
+    RuntimeEvent,
+)
 from agent_runtime.runtime import (
     AgentConfigurationError,
     AgentExecutor,
@@ -178,7 +185,6 @@ async def test_execute_passes_instructions_to_context_builder() -> None:
 
 @pytest.mark.asyncio
 async def test_execute_uses_generation_and_reasoning_configuration() -> None:
-    from agent_runtime.models import GenerationConfig, ReasoningConfig
 
     adapter = FakeModelAdapter(response=make_response())
     executor = make_executor(adapter)
@@ -423,3 +429,75 @@ async def test_execute_records_failed_tool_execution() -> None:
     assert second_request_messages[-1].role == MessageRole.TOOL
     assert second_request_messages[-1].tool_call_id == "call-2"
     assert "Invalid arguments" in second_request_messages[-1].content[0].text
+
+
+@pytest.mark.asyncio
+async def test_executor_emits_run_and_model_events() -> None:
+    recorder = InMemoryEventRecorder()
+
+    adapter = FakeModelAdapter(response=make_response())
+    registry = ModelRegistry()
+    registry.register(adapter)
+
+    executor = AgentExecutor(
+        model_registry=registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+        event_recorder=recorder,
+    )
+
+    messages = [
+        Message(role=MessageRole.USER, content="Hello"),
+    ]
+
+    result = await executor.execute(make_config(), messages)
+
+    event_types = [event.event_type for event in recorder.events]
+
+    assert event_types == [
+        EventType.RUN_STARTED,
+        EventType.MODEL_CALL_STARTED,
+        EventType.MODEL_CALL_COMPLETED,
+        EventType.RUN_COMPLETED,
+    ]
+
+    assert result.model_step_count == 1
+
+    run_ids = {event.run_id for event in recorder.events}
+    assert len(run_ids) == 1
+
+    step_ids = {event.step_id for event in recorder.events if event.step_id is not None}
+    assert len(step_ids) == 1
+
+    model_completed = recorder.events[2]
+    assert model_completed.attributes["step_number"] == 1
+    assert model_completed.attributes["tool_call_count"] == 0
+    assert model_completed.provider == "test-provider"
+    assert model_completed.model == "test-model"
+
+
+@pytest.mark.asyncio
+async def test_recorder_failure_does_not_interrupt_execution() -> None:
+    class FailingRecorder:
+        async def record(self, event: RuntimeEvent) -> None:
+            raise RuntimeError("Recorder unavailable")
+
+    adapter = FakeModelAdapter(response=make_response())
+
+    registry = ModelRegistry()
+    registry.register(adapter)
+
+    executor = AgentExecutor(
+        model_registry=registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+        event_recorder=FailingRecorder(),
+    )
+
+    result = await executor.execute(
+        make_config(),
+        [Message(role=MessageRole.USER, content="Hello")],
+    )
+
+    assert isinstance(result, AgentRunResult)
+    assert result.model_step_count == 1
+    assert result.final_response.message is not None
+    assert result.final_response.message.content[0].text == "Hello!"

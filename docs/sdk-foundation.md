@@ -72,7 +72,7 @@ Individual components may be extracted into separate distributions in the future
 | Tools | Tool registration, validation, and execution | Agent goals and overall orchestration |
 | Runtime | Agent lifecycle and execution loop | Provider-specific HTTP communication |
 | Memory | Session and memory storage interfaces and implementations | Model generation or context construction |
-| Observability | Structured execution events, traces, and metrics | Agent business decisions |
+| Observability | Structured runtime events, identifiers, metric contracts, recorders, and run summaries | Agent orchestration, business decisions, and telemetry storage |
 | Security | Permission and isolation mechanisms | Model reasoning |
 | MCP | External protocol communication | Internal tool implementation |
 | Workflows | Multi-step execution | Provider-specific communication |
@@ -87,7 +87,7 @@ Examples:
 - Model adapters implement a common model interface.
 - Tools follow common definition and execution contracts.
 - Memory backends implement storage protocols.
-- Observability integrations consume standardized events.
+- Observability recorders consume standardized runtime events through an explicit protocol.
 - Sandbox backends implement a common execution interface.
 - External tool integrations should connect through the common tool contracts where appropriate.
 
@@ -155,24 +155,41 @@ Storage implementations should remain independent of the Runtime and Context Eng
 
 Automatic semantic retrieval, memory extraction, and memory-aware context construction are not currently implemented.
 
+
 ## 10. Observability Strategy
 
 Observability is introduced in v0.7.0 as an optional component.
 
-It should provide:
+The initial implementation provides:
 
-- Structured execution events.
-- Trace and correlation identifiers.
-- Model-call metrics.
-- Tool execution metrics.
+- Structured runtime lifecycle events.
+- Run, step, event, and tool-call identifiers.
+- Model and tool execution metric contracts.
 - Runtime execution summaries.
-- Pluggable recording and export mechanisms.
+- A no-op recorder.
+- An in-memory event recorder.
+- A console event recorder.
+- A custom recorder interface.
+- Optional integration with `AgentExecutor`.
 
-Instrumentation must not change execution semantics. The SDK must remain usable without an observability backend.
+The runtime emits events, while recorders decide how to handle them. The runtime should not own telemetry storage, logging configuration, or external export mechanisms.
 
-OpenTelemetry may be supported through an optional integration in the future; it is not a mandatory core dependency.
+Instrumentation must not change normal execution semantics. Recorder failures are isolated by the runtime's event-emission boundary.
 
-Sensitive information such as API keys, credentials, and unrestricted prompt contents must not be recorded by default.
+The initial implementation is in-process and does not require OpenTelemetry or another telemetry backend.
+
+### Current limitations
+
+- No built-in JSONL exporter or persistent event storage.
+- No distributed tracing or parent-child span model.
+- Token usage and cost are only available when corresponding values are supplied in event attributes.
+- Time-to-first-token is unavailable through the current non-streaming runtime execution path.
+- Automatic sensitive-data filtering and redaction are not implemented.
+
+Sensitive information such as API keys, credentials, and unrestricted prompt contents must not be deliberately added to event attributes. Applications implementing custom recorders are responsible for their own data-handling policies.
+
+Future integrations may add persistent storage, exporters, OpenTelemetry support, and configurable data filtering without making them mandatory dependencies of the core SDK.
+
 
 ## 11. Public API
 

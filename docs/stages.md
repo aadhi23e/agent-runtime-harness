@@ -144,86 +144,149 @@ Stages are development activities, while milestones represent release targets. T
 
 **Completion:** Applications can persist sessions and memory records, and the Agent Runtime can optionally restore and update session history.
 
+
 ## Stage 6 — Observability
 
 **Milestone:** v0.7.0
 
-**Status: Next**
+**Status: Implementation completed; final documentation and example verification pending**
 
 **Goal:** Make agent execution measurable, traceable, and debuggable through optional observability interfaces.
 
 ### Stage 6.1 — Observability Contracts and Event Models
 
-- [ ] Define observability component boundaries.
-- [ ] Define structured event contracts.
-- [ ] Define event types and common metadata.
-- [ ] Define event timestamps and identifiers.
-- [ ] Define event severity or outcome representation where appropriate.
-- [ ] Define an event recorder protocol.
-- [ ] Define an exporter protocol.
-- [ ] Add validation and unit tests.
-- [ ] Document event contracts and data-handling rules.
+**Status: Completed**
 
-**Completion:** The SDK has stable, typed contracts for representing and consuming execution events.
+- [x] Define observability component boundaries.
+- [x] Define structured event contracts.
+- [x] Define event types and common metadata.
+- [x] Define event timestamps and identifiers.
+- [x] Define an event recorder protocol.
+- [x] Add validation and unit tests.
+- [x] Document event contracts and data-handling limitations.
+
+**Deferred:**
+- [ ] Event severity levels.
+- [ ] A separate exporter protocol.
+
+**Completion:** The SDK has typed contracts for representing and consuming runtime execution events.
 
 ### Stage 6.2 — Execution Tracing and Correlation IDs
 
-- [ ] Define trace and execution identifiers.
-- [ ] Define parent-child relationships for related operations.
-- [ ] Track execution lifecycle events.
-- [ ] Propagate correlation information across model and tool operations.
-- [ ] Add tests for identifier propagation and isolation between runs.
+**Status: Completed — basic correlation**
 
-**Completion:** Events from one execution can be correlated into a trace.
+- [x] Define run identifiers.
+- [x] Define model-step identifiers.
+- [x] Define event identifiers.
+- [x] Associate events with their execution run.
+- [x] Associate model and tool events with relevant steps or tool calls.
+- [x] Add tests for identifier generation and event association.
+- [x] Verify identifiers remain consistent within a run.
+
+**Deferred:**
+- [ ] Parent-child span relationships.
+- [ ] Distributed trace propagation.
+- [ ] External tracing backend integration.
+
+**Completion:** Events can be correlated to a run and its model/tool operations using run, step, event, and tool-call identifiers.
 
 ### Stage 6.3 — Model and Tool Metrics
 
-- [ ] Record model request duration.
-- [ ] Record model outcome and failure information.
-- [ ] Capture token usage when provided by the model adapter.
-- [ ] Record tool execution duration.
-- [ ] Record tool success and failure outcomes.
-- [ ] Record relevant tool identifiers without exposing sensitive arguments.
-- [ ] Add unit tests for metric accuracy and missing usage data.
+**Status: Completed — available metrics**
 
-**Completion:** Model and tool operations expose consistent execution metrics where information is available.
+- [x] Define model execution metric contracts.
+- [x] Record model request duration.
+- [x] Record model provider and model identifiers.
+- [x] Record model execution completion and failure events.
+- [x] Define optional token usage fields.
+- [x] Define optional cost and time-to-first-token fields.
+- [x] Define tool execution metric contracts.
+- [x] Record tool execution duration.
+- [x] Record tool success and failure outcomes.
+- [x] Include tool identifiers without recording tool arguments by default.
+- [x] Add unit tests for metric contracts and missing values.
+
+**Current limitations:**
+- [ ] Populate token usage from the actual model response.
+- [ ] Populate cost from provider/model pricing information.
+- [ ] Capture time-to-first-token from streaming runtime execution.
+
+**Completion:** Model and tool operations expose normalized metric contracts and the runtime records available execution measurements. Unavailable measurements remain `None`.
 
 ### Stage 6.4 — Runtime Execution Summaries
 
-- [ ] Define execution summary contracts.
-- [ ] Record execution outcome.
-- [ ] Record model request and tool execution counts.
-- [ ] Aggregate available duration and usage information.
-- [ ] Include trace identifiers.
-- [ ] Handle failed and partially completed executions.
-- [ ] Add unit tests.
+**Status: Completed**
 
-**Completion:** Applications can inspect a concise summary of an agent run.
+- [x] Define execution summary contracts.
+- [x] Record execution outcome.
+- [x] Record model request and tool execution counts.
+- [x] Aggregate available model and tool durations.
+- [x] Aggregate token usage and cost when corresponding event attributes are available.
+- [x] Handle failed executions.
+- [x] Handle incomplete event streams.
+- [x] Filter summaries by run identifier.
+- [x] Add unit tests.
 
-### Stage 6.5 — In-Memory Recorder and JSONL Exporter
+**Completion:** Applications can build a concise summary for a completed, failed, or incomplete agent run.
 
-- [ ] Implement an in-memory event recorder.
-- [ ] Implement JSONL event export.
-- [ ] Define serialization behavior.
-- [ ] Handle exporter failures without changing agent execution semantics.
-- [ ] Add tests for recording, serialization, and export failures.
+### Stage 6.5 — Event Recorders
 
-**Completion:** Developers can record events during tests and export structured event data for inspection.
+**Status: Completed — initial recorder implementations**
 
-### Stage 6.6 — Runtime Integration and Tests
+- [x] Implement a no-op event recorder.
+- [x] Implement an in-memory event recorder.
+- [x] Implement a console event recorder using Python logging.
+- [x] Define recorder behavior through the `EventRecorder` protocol.
+- [x] Handle recorder failures without changing normal agent execution semantics.
+- [x] Add tests for recording and recorder failure behavior.
 
-- [ ] Add optional observability configuration to the runtime.
-- [ ] Emit execution lifecycle events.
-- [ ] Instrument model operations.
-- [ ] Instrument tool operations.
-- [ ] Produce runtime execution summaries.
-- [ ] Verify execution works without an observability backend.
-- [ ] Verify instrumentation does not change execution results.
-- [ ] Verify sensitive information is not recorded by default.
-- [ ] Add runtime integration tests.
-- [ ] Update component and architecture documentation.
+**Deferred:**
+- [ ] JSONL event exporter.
+- [ ] Persistent event storage.
+- [ ] External telemetry exporters.
 
-**Completion:** Agent executions can be inspected through optional observability integrations without changing normal runtime behavior.
+**Completion:** Developers can discard, inspect, log, or forward events through the recorder interface. Persistent export is not part of the initial implementation.
+
+### Stage 6.6 — Runtime Integration, Examples, and Documentation
+
+**Status: In Progress — final verification**
+
+- [x] Add optional observability configuration to the runtime.
+- [x] Emit run lifecycle events.
+- [x] Instrument model operations.
+- [x] Instrument tool operations.
+- [x] Generate run and step identifiers.
+- [x] Produce run summaries from recorded events.
+- [x] Verify execution works without a configured observability backend.
+- [x] Verify recorder failures do not interrupt normal execution.
+- [x] Add runtime integration tests.
+- [x] Add standalone observability examples.
+- [x] Add runtime-integrated observability examples.
+- [ ] Verify all examples against the current public API.
+- [ ] Complete component and architecture documentation updates.
+- [ ] Run full formatting, linting, and test checks.
+
+**Deferred security work:**
+- [ ] Define and implement sensitive-data filtering/redaction.
+- [ ] Add explicit configurable event attribute policies.
+- [ ] Add tests proving sensitive values are excluded.
+
+**Completion:** Agent executions can be inspected through optional observability integrations without changing normal runtime behavior. Documentation and examples must be verified before the milestone is considered complete.
+
+## Observability Scope Decisions
+
+The initial v0.7.0 implementation intentionally provides lightweight in-process observability.
+
+It does not currently include:
+
+- An OpenTelemetry dependency or built-in integration.
+- A JSONL exporter.
+- A persistent event database.
+- Distributed tracing or parent-child spans.
+- Automatic prompt, credential, or sensitive-data redaction.
+- Guaranteed token usage, cost, or time-to-first-token measurements.
+
+These capabilities can be introduced in later milestones when there is a concrete requirement.
 
 ## Stage 7 — Security and Sandbox
 

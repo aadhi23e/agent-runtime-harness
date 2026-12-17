@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Sequence
+from time import perf_counter
 from typing import cast
 
 from agent_runtime.context import (
@@ -16,6 +17,16 @@ from agent_runtime.models.contracts import (
     JSONValue,
     ModelRequest,
     ModelResponse,
+)
+from agent_runtime.observability import (
+    EventRecorder,
+    EventType,
+    NoOpEventRecorder,
+    RunID,
+    RuntimeEvent,
+    StepID,
+    new_run_id,
+    new_step_id,
 )
 from agent_runtime.runtime.config import AgentRunConfig
 from agent_runtime.runtime.errors import (
@@ -37,7 +48,7 @@ from agent_runtime.tools import (
 
 
 class AgentExecutor:
-    """Coordinate model generation, tools, and optional session persistence."""
+    """Coordinate model generation, tools, persistence, and observability."""
 
     def __init__(
         self,
@@ -47,6 +58,7 @@ class AgentExecutor:
         tool_executor: ToolExecutor | None = None,
         *,
         session_store: SessionStore | None = None,
+        event_recorder: EventRecorder | None = None,
     ) -> None:
         if (tool_registry is None) != (tool_executor is None):
             raise ValueError(
@@ -58,6 +70,7 @@ class AgentExecutor:
         self._tool_registry = tool_registry
         self._tool_executor = tool_executor
         self._session_store = session_store
+        self._event_recorder = event_recorder or NoOpEventRecorder()
 
     async def execute(
         self,
@@ -69,15 +82,71 @@ class AgentExecutor:
         budget: ContextBudget | None = None,
         session_id: str | None = None,
     ) -> AgentRunResult:
-        """Run a bounded model/tool orchestration loop.
-
-        When session_id is provided, messages are treated as new messages
-        for that session. Existing session history is loaded automatically.
-
-        The result records every model invocation and its tool executions.
-        """
+        """Run a bounded model/tool orchestration loop and emit lifecycle events."""
 
         self._validate_execution_inputs(config, messages)
+
+        run_id = new_run_id()
+        await self._emit_event(
+            EventType.RUN_STARTED,
+            run_id,
+            attributes={
+                "model": config.model,
+                "provider": config.provider,
+                "session_backed": session_id is not None,
+            },
+        )
+
+        started_at = perf_counter()
+
+        try:
+            result = await self._execute_run(
+                config,
+                messages,
+                run_id=run_id,
+                system_instructions=system_instructions,
+                developer_instructions=developer_instructions,
+                budget=budget,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            await self._emit_event(
+                EventType.RUN_FAILED,
+                run_id,
+                attributes={
+                    "duration_ms": (perf_counter() - started_at) * 1000,
+                    "error_type": type(exc).__name__,
+                    "error_message": str(exc),
+                },
+            )
+            raise
+
+        await self._emit_event(
+            EventType.RUN_COMPLETED,
+            run_id,
+            attributes={
+                "duration_ms": (perf_counter() - started_at) * 1000,
+                "model_step_count": result.model_step_count,
+                "tool_calls_executed": result.tool_calls_executed,
+                "successful_tool_calls": result.successful_tool_calls,
+                "failed_tool_calls": result.failed_tool_calls,
+            },
+        )
+
+        return result
+
+    async def _execute_run(
+        self,
+        config: AgentRunConfig,
+        messages: Sequence[Message],
+        *,
+        run_id: RunID,
+        system_instructions: str | None,
+        developer_instructions: str | None,
+        budget: ContextBudget | None,
+        session_id: str | None,
+    ) -> AgentRunResult:
+        """Execute the orchestration loop for an already-started run."""
 
         if session_id is not None:
             if not isinstance(session_id, str) or not session_id.strip():
@@ -139,6 +208,18 @@ class AgentExecutor:
                 tools=definitions,
             )
 
+            step_id = new_step_id()
+            model_started_at = perf_counter()
+
+            await self._emit_event(
+                EventType.MODEL_CALL_STARTED,
+                run_id,
+                step_id=step_id,
+                provider=config.provider,
+                model=config.model,
+                attributes={"step_number": step_number},
+            )
+
             try:
                 response = await adapter.generate(request)
             except Exception as exc:
@@ -147,10 +228,26 @@ class AgentExecutor:
                     f"and model '{config.model}'"
                 ) from exc
 
+            model_duration_ms = (perf_counter() - model_started_at) * 1000
+
             if not isinstance(response, ModelResponse):
                 raise AgentModelExecutionError(
                     "Model adapter returned an invalid response; expected ModelResponse"
                 )
+
+            await self._emit_event(
+                EventType.MODEL_CALL_COMPLETED,
+                run_id,
+                step_id=step_id,
+                provider=response.provider,
+                model=response.model,
+                attributes={
+                    "step_number": step_number,
+                    "duration_ms": model_duration_ms,
+                    "finish_reason": response.finish_reason.value,
+                    "tool_call_count": len(response.tool_calls),
+                },
+            )
 
             if response.tool_calls:
                 if self._tool_registry is None or self._tool_executor is None:
@@ -180,18 +277,69 @@ class AgentExecutor:
                 step_tool_executions: list[ToolExecutionResult] = []
 
                 for tool_call in response.tool_calls:
+                    tool_started_at = perf_counter()
+
+                    await self._emit_event(
+                        EventType.TOOL_EXECUTION_STARTED,
+                        run_id,
+                        step_id=step_id,
+                        tool_call_id=tool_call.id,
+                        attributes={"tool_name": tool_call.name},
+                    )
+
                     try:
                         result = await self._tool_executor.execute(tool_call)
                     except Exception as exc:
+                        await self._emit_event(
+                            EventType.TOOL_EXECUTION_COMPLETED,
+                            run_id,
+                            step_id=step_id,
+                            tool_call_id=tool_call.id,
+                            attributes={
+                                "tool_name": tool_call.name,
+                                "duration_ms": (perf_counter() - tool_started_at)
+                                * 1000,
+                                "success": False,
+                                "error_type": type(exc).__name__,
+                                "error_message": str(exc),
+                            },
+                        )
                         raise AgentToolExecutionError(
                             f"Tool engine failed while executing '{tool_call.name}'"
                         ) from exc
 
+                    tool_duration_ms = (perf_counter() - tool_started_at) * 1000
+
                     if not isinstance(result, ToolExecutionResult):
+                        await self._emit_event(
+                            EventType.TOOL_EXECUTION_COMPLETED,
+                            run_id,
+                            step_id=step_id,
+                            tool_call_id=tool_call.id,
+                            attributes={
+                                "tool_name": tool_call.name,
+                                "duration_ms": tool_duration_ms,
+                                "success": False,
+                                "error_type": "InvalidToolExecutionResult",
+                            },
+                        )
                         raise AgentToolExecutionError(
                             "Tool executor returned an invalid result; "
                             "expected ToolExecutionResult"
                         )
+
+                    await self._emit_event(
+                        EventType.TOOL_EXECUTION_COMPLETED,
+                        run_id,
+                        step_id=step_id,
+                        tool_call_id=result.call_id,
+                        attributes={
+                            "tool_name": result.tool_name,
+                            "duration_ms": tool_duration_ms,
+                            "success": result.success,
+                            "error_type": result.error_type,
+                        },
+                    )
 
                     step_tool_executions.append(result)
                     tool_calls_executed += 1
@@ -242,6 +390,36 @@ class AgentExecutor:
         raise AgentStepLimitExceededError(
             f"Agent exceeded its maximum of {config.max_steps} model steps"
         )
+
+    async def _emit_event(
+        self,
+        event_type: EventType,
+        run_id: RunID,
+        *,
+        step_id: StepID | None = None,
+        tool_call_id: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        attributes: dict[str, object] | None = None,
+    ) -> None:
+        """Record an event without allowing recorder failures to break a run."""
+
+        event = RuntimeEvent.create(
+            event_type,
+            run_id,
+            step_id=step_id,
+            tool_call_id=tool_call_id,
+            provider=provider,
+            model=model,
+            attributes=attributes,
+        )
+
+        try:
+            await self._event_recorder.record(event)
+        except Exception:
+            # Observability is best-effort by default. A recorder failure must
+            # not interrupt model execution, tool execution, or persistence.
+            return
 
     async def _load_session_messages(
         self,

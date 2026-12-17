@@ -76,3 +76,34 @@
 - The final model response is accessible through `AgentRunResult.final_response`.
 - Individual model invocations and their tool executions are accessible through `AgentRunResult.steps`.
 - Execution failures still raise runtime exceptions; partial run-result recovery is not yet supported.
+
+
+### Added
+
+- Observability event contracts and normalized lifecycle event types.
+- Run, step, and event identifiers for execution correlation.
+- Event recorder protocol with no-op, in-memory, and console implementations.
+- Optional observability integration with `AgentExecutor`.
+- Run lifecycle, model-call, and tool-execution events.
+- Model and tool execution metric contracts.
+- Run summaries for completed, failed, and incomplete executions.
+- Standalone observability examples.
+- Custom event recorder example.
+- Ollama runtime observability integration example.
+- Observability component and architecture documentation.
+
+### Improved
+
+- Runtime execution visibility through structured lifecycle events.
+- Runtime diagnostics without requiring an observability backend.
+- Run inspection through aggregated execution summaries.
+- Documentation of implemented observability capabilities and limitations.
+
+### Notes
+
+- Observability is optional; the runtime continues to operate without a configured recorder.
+- Recorder failures are isolated from normal runtime execution.
+- The initial implementation provides in-process recording through no-op, in-memory, and console recorders.
+- Token usage and cost summaries depend on corresponding values being available in model-completion event attributes.
+- Time-to-first-token is not available through the current non-streaming Agent Runtime execution path.
+- JSONL export, persistent event storage, distributed tracing, OpenTelemetry integration, and automatic sensitive-data redaction are not included in this milestone.

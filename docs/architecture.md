@@ -23,7 +23,7 @@ flowchart TB
         MODELS["Model Layer"]
         TOOLS["Tool Engine"]
         MEMORY["Memory & Persistence"]
-        OBS["Observability (planned)"]
+        OBS["Observability"]
         SECURITY["Security & Sandbox (planned)"]
         MCP["MCP Integration (planned)"]
         WORKFLOW["Workflow Engine (planned)"]
@@ -36,7 +36,7 @@ flowchart TB
         RUNTIME --> RESULTS
 
         RESULTS -.-> OBS
-        RUNTIME -.-> OBS
+        OBS --> EVENTS["Runtime Events / Run Summaries"]
         RUNTIME -.-> SECURITY
         RUNTIME -.-> WORKFLOW
         RUNTIME -.-> MULTI
@@ -53,7 +53,7 @@ flowchart TB
     MCP -.-> SERVERS["External MCP Servers"]
 ```
 
-Solid connections represent implemented component relationships. Dashed connections represent planned integrations.
+Solid connections represent implemented component relationships. Dashed connections represent planned integrations. Observability is implemented as an optional runtime integration.
 
 Structured Run Results are part of the implemented Runtime API. Their output can eventually be consumed by Observability without coupling execution orchestration to logging or tracing implementations.
 
@@ -203,22 +203,39 @@ Current responsibilities:
 
 Current limitations include the absence of automatic semantic memory retrieval, memory extraction, and memory-aware context construction.
 
-### Observability (v0.7.0 — planned)
 
-Makes agent executions inspectable and measurable.
+### Observability (v0.7.0)
 
-Planned responsibilities:
+Provides optional instrumentation for inspecting agent execution.
 
-- Structured execution events.
-- Execution tracing and correlation identifiers.
-- Model-call timing and usage metrics.
-- Tool execution metrics and outcomes.
-- Runtime execution summaries.
-- Pluggable event recording and export interfaces.
+Current responsibilities:
 
-Observability will consume execution information from the runtime and its components. It should not own agent orchestration or duplicate the responsibilities of `AgentRunResult`.
+- Define normalized runtime event contracts.
+- Generate run, step, and event identifiers.
+- Correlate model and tool operations with their run.
+- Record run lifecycle events.
+- Record model-call lifecycle events and available durations.
+- Record tool execution lifecycle events and outcomes.
+- Provide model and tool metric contracts.
+- Build summaries for completed, failed, and incomplete runs.
+- Provide no-op, in-memory, and console recorders.
+- Allow custom recorder implementations.
+- Integrate with `AgentExecutor` without making observability mandatory.
 
-The initial design will keep observability optional and avoid requiring OpenTelemetry.
+The runtime emits events through an `EventRecorder` interface. The recorder owns event handling; the runtime does not own logging configuration, telemetry storage, or external export.
+
+The implementation is provider-independent. The same recorder interface works with different model adapters registered in the Model Layer.
+
+Current limitations:
+
+- No built-in JSONL exporter or persistent event storage.
+- No OpenTelemetry dependency or built-in integration.
+- No distributed tracing or parent-child span relationships.
+- Token usage and cost are only available when corresponding event attributes are supplied.
+- Time-to-first-token is not available through the current non-streaming runtime execution path.
+- Automatic sensitive-data filtering and redaction are not implemented.
+
+Observability remains optional. The runtime must continue to work when no recorder is configured, and recorder failures must not normally interrupt execution.
 
 ### Security and Sandbox (planned)
 
@@ -318,6 +335,10 @@ The Context Engine applies its configured context budget independently.
 
 A successful run returns an `AgentRunResult` containing the final response and the recorded model steps.
 
+When an event recorder is configured, the runtime also emits lifecycle events during execution. These events describe run start and completion or failure, model-call execution, and tool execution. Observability records these events independently of the structured `AgentRunResult`.
+
+The event stream can be used to inspect execution as it happens and to build a `RunSummary`. It does not replace the structured result returned by the runtime.
+
 ### Execution Result Structure
 
 A simplified example:
@@ -377,7 +398,7 @@ The SDK must not assume that all providers or models support tool calling.
 - `AgentStepResult` records one model invocation and its associated tool executions.
 - `AgentRunResult` represents the completed run and aggregates execution information.
 - The Context Engine constructs context from information supplied to it; it does not independently fetch data.
-- Observability is planned to consume structured execution information without owning agent business logic.
+- Observability optionally consumes runtime lifecycle events and builds execution summaries without owning agent orchestration.
 - Future MCP integrations will connect external tools to the Tool Engine.
 
 ## 7. Architectural Decisions
@@ -402,13 +423,15 @@ The runtime does not contain provider-specific HTTP logic or response parsing. T
 
 Shared structures such as messages, model requests, model responses, tool calls, tool definitions, and execution results are defined centrally and reused across components.
 
-### Separation of Orchestration and Results
+### Separation of Runtime and Observability
 
-The Agent Runtime owns execution orchestration.
+The Agent Runtime emits lifecycle events through an optional recorder interface.
 
-`AgentStepResult` and `AgentRunResult` represent execution outcomes without implementing logging, tracing, telemetry export, or persistence themselves.
+Observability owns event contracts, identifiers, metric contracts, recorders, and summary construction. It does not own the execution loop or replace `AgentRunResult`.
 
-Future observability integrations should consume these structured results through defined interfaces rather than adding observability responsibilities directly to the executor.
+The event stream provides incremental visibility, including for failed executions. The structured result represents a successfully completed run.
+
+Recorder failures are isolated from normal execution semantics. External storage and telemetry integrations belong in recorder implementations rather than the runtime.
 
 ### Incremental Implementation
 
@@ -437,10 +460,19 @@ The implemented SDK currently provides:
 - Session and long-term memory storage protocols.
 - SQLite persistence for sessions, messages, and memory records.
 - Optional runtime session-history loading and persistence.
+- Structured runtime lifecycle events.
+- Run, step, event, and tool-call identifiers.
+- Optional event recording through a common protocol.
+- No-op, in-memory, and console event recorders.
+- Model and tool execution metric contracts.
+- Runtime execution summaries for completed, failed, and incomplete runs.
+- Optional observability integration with Agent Runtime.
 
 The current Agent Runtime execution interface is non-streaming. Tool calls are executed sequentially. Tool execution isolation is not yet provided.
 
-Observability, security and sandboxing, MCP integration, workflows, and multi-agent orchestration remain future milestones.
+Observability is implemented as an optional in-process component. JSONL export, persistent event storage, distributed tracing, OpenTelemetry integration, and automatic sensitive-data redaction are not yet implemented.
+
+Security and sandboxing, MCP integration, workflows, and multi-agent orchestration remain future milestones.
 
 ## 9. Future Applications
 
