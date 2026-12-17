@@ -1,17 +1,21 @@
-"""Exceptions raised by the Agent Runtime."""
+"""Exceptions raised by the agent runtime."""
 
 
 class AgentRuntimeError(Exception):
-    """Base exception for Agent Runtime errors."""
+    """Base exception for agent runtime failures."""
 
 
 class AgentConfigurationError(AgentRuntimeError):
-    """Raised when runtime configuration is invalid."""
+    """Raised when agent configuration is invalid."""
 
 
 class AgentExecutionError(AgentRuntimeError):
-    """Raised when an agent run cannot complete normally."""
+    """Raised when agent execution fails."""
+
+
+class AgentModelExecutionError(AgentExecutionError):
+    """Raised when a model adapter fails during generation."""
 
 
 class AgentStepLimitExceededError(AgentExecutionError):
-    """Raised when an agent exceeds its configured execution step limit."""
+    """Raised when the agent exceeds its configured step limit."""

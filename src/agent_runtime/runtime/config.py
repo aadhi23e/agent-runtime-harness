@@ -1,20 +1,17 @@
-"""Configuration for Agent Runtime execution."""
+"""Configuration for agent execution."""
 
 from dataclasses import dataclass, field
 
-from agent_runtime.models.contracts import (
-    GenerationConfig,
-    ReasoningConfig,
-)
+from agent_runtime.models.contracts import GenerationConfig, ReasoningConfig
 from agent_runtime.runtime.errors import AgentConfigurationError
 
 
 @dataclass(frozen=True, slots=True)
 class AgentRunConfig:
-    """Configuration applied to an individual agent run."""
+    """Configuration shared across a single agent run."""
 
     model: str
-
+    provider: str | None = None
     max_steps: int = 8
 
     generation: GenerationConfig = field(default_factory=GenerationConfig)
@@ -23,6 +20,12 @@ class AgentRunConfig:
     def __post_init__(self) -> None:
         if not isinstance(self.model, str) or not self.model.strip():
             raise AgentConfigurationError("model must not be empty")
+
+        if self.provider is not None:
+            if not isinstance(self.provider, str) or not self.provider.strip():
+                raise AgentConfigurationError("provider must not be empty")
+
+            object.__setattr__(self, "provider", self.provider.strip().lower())
 
         if not isinstance(self.max_steps, int) or isinstance(self.max_steps, bool):
             raise TypeError("max_steps must be an integer")
