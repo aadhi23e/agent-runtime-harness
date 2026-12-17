@@ -20,9 +20,14 @@ from agent_runtime.models import (
 from agent_runtime.models.capabilities import ModelCapabilities
 from agent_runtime.models.contracts import ModelRequest
 from agent_runtime.runtime import (
+    AgentConfigurationError,
+    AgentExecutionError,
     AgentExecutor,
+    AgentModelExecutionError,
     AgentRunConfig,
     AgentStepLimitExceededError,
+    AgentToolCallLimitExceededError,
+    AgentToolExecutionError,
 )
 from agent_runtime.tools import ToolExecutor, ToolRegistry
 
@@ -309,3 +314,343 @@ async def test_tool_loop_respects_max_steps() -> None:
         )
 
     assert len(adapter.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_model_failure_is_wrapped() -> None:
+    tool_registry = ToolRegistry()
+    adapter = FakeModelAdapter(responses=[])
+    executor = make_executor(adapter, tool_registry)
+
+    with pytest.raises(AgentModelExecutionError, match="Model generation failed"):
+        await executor.execute(
+            AgentRunConfig(provider="test-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Hello.")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_invalid_model_response_is_rejected() -> None:
+    class InvalidResponseAdapter(FakeModelAdapter):
+        async def generate(self, request: ModelRequest) -> ModelResponse:
+            self.requests.append(request)
+            return "invalid"  # type: ignore[return-value]
+
+    adapter = InvalidResponseAdapter(responses=[])
+    executor = make_executor(adapter, ToolRegistry())
+
+    with pytest.raises(AgentModelExecutionError, match="invalid response"):
+        await executor.execute(
+            AgentRunConfig(provider="test-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Hello.")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_is_rejected() -> None:
+    model_registry = ModelRegistry()
+    executor = AgentExecutor(
+        model_registry=model_registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+    )
+
+    with pytest.raises(AgentConfigurationError, match="No model adapter"):
+        await executor.execute(
+            AgentRunConfig(provider="unknown-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Hello.")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_unexpected_tool_executor_failure_is_wrapped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_registry = ToolRegistry()
+    tool_registry.register(
+        ToolDefinition(
+            name="test_tool",
+            parameters_schema={"type": "object"},
+        ),
+        lambda: "result",
+    )
+
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_1", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            )
+        ]
+    )
+    executor = make_executor(adapter, tool_registry)
+
+    async def fail_execution(tool_call: ToolCall) -> None:
+        raise RuntimeError("Unexpected executor failure")
+
+    assert executor._tool_executor is not None
+    monkeypatch.setattr(executor._tool_executor, "execute", fail_execution)
+
+    with pytest.raises(AgentToolExecutionError, match="Tool engine failed"):
+        await executor.execute(
+            AgentRunConfig(provider="test-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Run the tool.")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_tool_call_limit_rejects_entire_batch() -> None:
+    tool_registry = ToolRegistry()
+    executed: list[str] = []
+
+    def test_tool() -> str:
+        executed.append("called")
+        return "done"
+
+    tool_registry.register(
+        ToolDefinition(
+            name="test_tool",
+            parameters_schema={"type": "object"},
+        ),
+        test_tool,
+    )
+
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(
+                    ToolCall(id="call_1", name="test_tool"),
+                    ToolCall(id="call_2", name="test_tool"),
+                ),
+                finish_reason=FinishReason.TOOL_CALLS,
+            )
+        ]
+    )
+    executor = make_executor(adapter, tool_registry)
+
+    with pytest.raises(AgentToolCallLimitExceededError):
+        await executor.execute(
+            AgentRunConfig(
+                provider="test-provider",
+                model="test-model",
+                max_tool_calls=1,
+            ),
+            [Message(role=MessageRole.USER, content="Run two tools.")],
+        )
+
+    # The batch is rejected before executing either tool.
+    assert executed == []
+    assert len(adapter.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_tool_calls_without_tool_engine_are_rejected() -> None:
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_1", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            )
+        ]
+    )
+
+    model_registry = ModelRegistry()
+    model_registry.register(adapter)
+
+    executor = AgentExecutor(
+        model_registry=model_registry,
+        context_builder=ContextBuilder(ApproximateTokenCounter()),
+    )
+
+    with pytest.raises(AgentExecutionError, match="no Tool Engine"):
+        await executor.execute(
+            AgentRunConfig(provider="test-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Run a tool.")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_context_build_failure_is_wrapped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_registry = ToolRegistry()
+    adapter = FakeModelAdapter(responses=[])
+    executor = make_executor(adapter, tool_registry)
+
+    def fail_build(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("Context construction failed")
+
+    monkeypatch.setattr(executor._context_builder, "build", fail_build)
+
+    with pytest.raises(AgentExecutionError, match="Failed to build"):
+        await executor.execute(
+            AgentRunConfig(provider="test-provider", model="test-model"),
+            [Message(role=MessageRole.USER, content="Hello.")],
+        )
+
+    # The model should never be called if context construction fails.
+    assert adapter.requests == []
+
+
+@pytest.mark.asyncio
+async def test_zero_tool_call_limit_rejects_tool_before_execution() -> None:
+    tool_registry = ToolRegistry()
+    executed: list[str] = []
+
+    tool_registry.register(
+        ToolDefinition(
+            name="test_tool",
+            parameters_schema={"type": "object"},
+        ),
+        lambda: executed.append("called") or "done",
+    )
+
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_1", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            )
+        ]
+    )
+    executor = make_executor(adapter, tool_registry)
+
+    with pytest.raises(AgentToolCallLimitExceededError):
+        await executor.execute(
+            AgentRunConfig(
+                provider="test-provider",
+                model="test-model",
+                max_tool_calls=0,
+            ),
+            [Message(role=MessageRole.USER, content="Run the tool.")],
+        )
+
+    assert executed == []
+
+
+@pytest.mark.asyncio
+async def test_exact_tool_call_limit_is_allowed() -> None:
+    tool_registry = ToolRegistry()
+    executed: list[str] = []
+
+    tool_registry.register(
+        ToolDefinition(
+            name="test_tool",
+            parameters_schema={"type": "object"},
+        ),
+        lambda: executed.append("called") or "done",
+    )
+
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_1", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            ),
+            make_response("Tool completed."),
+        ]
+    )
+    executor = make_executor(adapter, tool_registry)
+
+    response = await executor.execute(
+        AgentRunConfig(
+            provider="test-provider",
+            model="test-model",
+            max_tool_calls=1,
+        ),
+        [Message(role=MessageRole.USER, content="Run the tool.")],
+    )
+
+    assert response.message is not None
+    assert executed == ["called"]
+    assert len(adapter.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_tool_call_limit_is_cumulative_across_steps() -> None:
+    tool_registry = ToolRegistry()
+    executed: list[str] = []
+
+    tool_registry.register(
+        ToolDefinition(
+            name="test_tool",
+            parameters_schema={"type": "object"},
+        ),
+        lambda: executed.append("called") or "done",
+    )
+
+    adapter = FakeModelAdapter(
+        responses=[
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_1", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            ),
+            ModelResponse(
+                provider="test-provider",
+                model="test-model",
+                tool_calls=(ToolCall(id="call_2", name="test_tool"),),
+                finish_reason=FinishReason.TOOL_CALLS,
+            ),
+        ]
+    )
+    executor = make_executor(adapter, tool_registry)
+
+    with pytest.raises(AgentToolCallLimitExceededError):
+        await executor.execute(
+            AgentRunConfig(
+                provider="test-provider",
+                model="test-model",
+                max_steps=3,
+                max_tool_calls=1,
+            ),
+            [Message(role=MessageRole.USER, content="Keep using the tool.")],
+        )
+
+    # First call succeeds; the second is rejected before execution.
+    assert executed == ["called"]
+    assert len(adapter.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_empty_messages_are_rejected_before_model_call() -> None:
+    adapter = FakeModelAdapter(responses=[])
+    executor = make_executor(adapter, ToolRegistry())
+
+    with pytest.raises(AgentExecutionError, match="At least one"):
+        await executor.execute(
+            AgentRunConfig(
+                provider="test-provider",
+                model="test-model",
+            ),
+            [],
+        )
+
+    assert adapter.requests == []
+
+
+@pytest.mark.asyncio
+async def test_invalid_message_items_are_rejected_before_model_call() -> None:
+    adapter = FakeModelAdapter(responses=[])
+    executor = make_executor(adapter, ToolRegistry())
+
+    with pytest.raises(TypeError, match="only Message objects"):
+        await executor.execute(
+            AgentRunConfig(
+                provider="test-provider",
+                model="test-model",
+            ),
+            ["not a message"],  # type: ignore[list-item]
+        )
+
+    assert adapter.requests == []

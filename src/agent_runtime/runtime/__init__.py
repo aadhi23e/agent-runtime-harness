@@ -7,6 +7,8 @@ from agent_runtime.runtime.errors import (
     AgentModelExecutionError,
     AgentRuntimeError,
     AgentStepLimitExceededError,
+    AgentToolCallLimitExceededError,
+    AgentToolExecutionError,
 )
 from agent_runtime.runtime.executor import AgentExecutor
 
@@ -18,4 +20,6 @@ __all__ = [
     "AgentRunConfig",
     "AgentRuntimeError",
     "AgentStepLimitExceededError",
+    "AgentToolCallLimitExceededError",
+    "AgentToolExecutionError",
 ]

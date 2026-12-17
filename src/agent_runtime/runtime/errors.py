@@ -17,5 +17,13 @@ class AgentModelExecutionError(AgentExecutionError):
     """Raised when a model adapter fails during generation."""
 
 
+class AgentToolExecutionError(AgentExecutionError):
+    """Raised when the tool engine itself fails unexpectedly."""
+
+
 class AgentStepLimitExceededError(AgentExecutionError):
     """Raised when the agent exceeds its configured step limit."""
+
+
+class AgentToolCallLimitExceededError(AgentExecutionError):
+    """Raised when the agent exceeds its configured tool-call limit."""

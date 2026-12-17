@@ -22,6 +22,8 @@ from agent_runtime.runtime.errors import (
     AgentExecutionError,
     AgentModelExecutionError,
     AgentStepLimitExceededError,
+    AgentToolCallLimitExceededError,
+    AgentToolExecutionError,
 )
 from agent_runtime.tools import (
     ToolExecutionResult,
@@ -40,15 +42,15 @@ class AgentExecutor:
         tool_registry: ToolRegistry | None = None,
         tool_executor: ToolExecutor | None = None,
     ) -> None:
-        self._model_registry = model_registry
-        self._context_builder = context_builder
-        self._tool_registry = tool_registry
-        self._tool_executor = tool_executor
-
         if (tool_registry is None) != (tool_executor is None):
             raise ValueError(
                 "tool_registry and tool_executor must be provided together"
             )
+
+        self._model_registry = model_registry
+        self._context_builder = context_builder
+        self._tool_registry = tool_registry
+        self._tool_executor = tool_executor
 
     async def execute(
         self,
@@ -61,28 +63,33 @@ class AgentExecutor:
     ) -> ModelResponse:
         """Run a bounded model/tool orchestration loop."""
 
-        if not isinstance(config, AgentRunConfig):
-            raise TypeError("config must be an AgentRunConfig")
+        self._validate_execution_inputs(config, messages)
 
         if config.provider is None:
             raise AgentConfigurationError(
                 "provider must be specified in AgentRunConfig"
             )
 
-        adapter = self._model_registry.get(config.provider)
+        try:
+            adapter = self._model_registry.get(config.provider)
+        except Exception as exc:
+            raise AgentConfigurationError(
+                f"No model adapter is registered for provider '{config.provider}'"
+            ) from exc
 
         conversation = list(messages)
-
-        if not conversation:
-            raise AgentExecutionError("At least one conversation message is required")
+        tool_calls_executed = 0
 
         for step in range(1, config.max_steps + 1):
-            built_context = self._context_builder.build(
-                conversation,
-                system_instructions=system_instructions,
-                developer_instructions=developer_instructions,
-                budget=budget,
-            )
+            try:
+                built_context = self._context_builder.build(
+                    conversation,
+                    system_instructions=system_instructions,
+                    developer_instructions=developer_instructions,
+                    budget=budget,
+                )
+            except Exception as exc:
+                raise AgentExecutionError("Failed to build the model context") from exc
 
             definitions = (
                 self._tool_registry.get_definitions()
@@ -118,11 +125,34 @@ class AgentExecutor:
                         "was configured"
                     )
 
+                requested_calls = len(response.tool_calls)
+                remaining_calls = config.max_tool_calls - tool_calls_executed
+
+                if requested_calls > remaining_calls:
+                    raise AgentToolCallLimitExceededError(
+                        f"Agent tool-call limit of {config.max_tool_calls} "
+                        f"would be exceeded: {tool_calls_executed} already "
+                        f"executed, {requested_calls} requested"
+                    )
+
                 conversation.append(self._build_assistant_tool_message(response))
 
                 for tool_call in response.tool_calls:
-                    result = await self._tool_executor.execute(tool_call)
+                    try:
+                        result = await self._tool_executor.execute(tool_call)
+                    except Exception as exc:
+                        raise AgentToolExecutionError(
+                            f"Tool engine failed while executing '{tool_call.name}'"
+                        ) from exc
+
+                    if not isinstance(result, ToolExecutionResult):
+                        raise AgentToolExecutionError(
+                            "Tool executor returned an invalid result; "
+                            "expected ToolExecutionResult"
+                        )
+
                     conversation.append(self._build_tool_result_message(result))
+                    tool_calls_executed += 1
 
                 if step == config.max_steps:
                     raise AgentStepLimitExceededError(
@@ -140,6 +170,25 @@ class AgentExecutor:
         raise AgentStepLimitExceededError(
             f"Agent exceeded its maximum of {config.max_steps} model steps"
         )
+
+    @staticmethod
+    def _validate_execution_inputs(
+        config: AgentRunConfig,
+        messages: Sequence[Message],
+    ) -> None:
+        """Validate inputs before starting an agent run."""
+
+        if not isinstance(config, AgentRunConfig):
+            raise TypeError("config must be an AgentRunConfig")
+
+        if isinstance(messages, (str, bytes)) or not isinstance(messages, Sequence):
+            raise TypeError("messages must be a sequence of Message objects")
+
+        if not messages:
+            raise AgentExecutionError("At least one conversation message is required")
+
+        if not all(isinstance(message, Message) for message in messages):
+            raise TypeError("messages must contain only Message objects")
 
     @staticmethod
     def _build_assistant_tool_message(
