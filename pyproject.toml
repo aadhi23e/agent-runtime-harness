@@ -7,7 +7,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
 authors = [
-    { name = "Your Name" },
+    { name = "aadhi" },
 ]
 keywords = [
     "ai",
