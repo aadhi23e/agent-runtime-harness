@@ -2,13 +2,13 @@
 
 A modular, model-independent Python SDK for building and executing AI agents.
 
-> **Status:** Early development — v0.6.0 completed; v0.7.0 Observability in development.
+> **Status:** Early development — v0.7.0 Observability implementation completed; final documentation and example verification in progress.
 
 ## Overview
 
 Agent Runtime & Harness is a reusable Python SDK that provides the core infrastructure for building AI agents.
 
-It brings together model communication, context construction, tool execution, agent orchestration, and session persistence through modular components with clearly defined interfaces.
+It brings together model communication, context construction, tool execution, agent orchestration, session persistence, and optional execution observability through modular components with clearly defined interfaces.
 
 The SDK is designed to be reusable across different applications rather than tied to a particular assistant, user interface, model provider, or storage backend.
 
@@ -33,7 +33,7 @@ The SDK is designed to be reusable across different applications rather than tie
 | Tool Engine | Tool registration, validation, and execution | Implemented |
 | Agent Runtime | Bounded model and tool orchestration | Implemented |
 | Memory & Persistence | Session storage, message history, and long-term memory records | Implemented |
-| Observability | Events, traces, metrics, and execution summaries | In development |
+| Observability | Runtime events, identifiers, metric contracts, recorders, and execution summaries | Implemented |
 | Security & Sandbox | Permissions and controlled execution | Planned |
 | MCP Integration | External MCP-compatible tool integration | Planned |
 | Workflow Engine | Multi-step workflow execution | Planned |
@@ -51,7 +51,7 @@ See:
 
 - [Architecture](docs/architecture.md)
 - [SDK Foundation](docs/sdk-foundation.md)
-- [Component Documentation](docs/components/)
+- [Component Documentation](docs/README.md)
 
 ## Supported Model Providers
 
@@ -61,6 +61,24 @@ Initial provider adapters:
 - llama.cpp
 
 The Model Layer uses normalized contracts so additional providers can be integrated without changing the Agent Runtime.
+
+
+## Observability
+
+The SDK provides optional runtime observability through structured events and an event recorder interface.
+
+The initial implementation includes:
+
+- Run and model/tool lifecycle events.
+- Run, step, event, and tool-call identifiers.
+- In-memory and console event recorders.
+- Custom recorder support.
+- Model and tool metric contracts.
+- Runtime execution summaries.
+
+Observability works independently of the selected model provider and does not require an external telemetry backend.
+
+See [Observability Documentation](docs/components/observability.md) and [Observability Examples](docs/examples/observability.md) for details.
 
 ## Technology Stack
 
@@ -130,8 +148,10 @@ async def main() -> None:
             ],
         )
 
-        if response.message is not None:
-            for part in response.message.content:
+        final_response = response.final_response
+
+        if final_response.message is not None:
+            for part in final_response.message.content:
                 if hasattr(part, "text"):
                     print(part.text)
 
@@ -154,6 +174,7 @@ Examples are organized by component:
 | `examples/runtime/` | Agent execution and tool orchestration |
 | `examples/memory/` | Session persistence and memory records |
 | `examples/integrated/` | A complete persistent tool-using agent |
+| `examples/observability/` | Standalone event recording, custom recorders, run summaries, and runtime integration |
 
 Examples that require a model server or a particular model are documented with their prerequisites.
 
@@ -201,6 +222,8 @@ It describes the SDK architecture, component responsibilities, design decisions,
 
 ## Component Documentation
 
+## Component Documentation
+
 | Document | Purpose |
 |---|---|
 | [Context Engine](components/context-engine.md) | Messages, context construction, token estimation, and budgeting |
@@ -208,9 +231,9 @@ It describes the SDK architecture, component responsibilities, design decisions,
 | [Tool Engine](components/tool-engine.md) | Tool registration, validation, and execution |
 | [Agent Runtime](components/agent-runtime.md) | Agent execution lifecycle, tool orchestration, and session integration |
 | [Memory & Persistence](components/memory-persistence.md) | Session storage, message history, and long-term memory records |
-| Observability | Planned execution events, traces, metrics, and summaries |
+| [Observability](components/observability.md) | Runtime events, identifiers, metrics, recorders, and execution summaries |
 
-Observability documentation will be added as its implementation stages are completed.
+Observability documentation describes the current v0.7.0 implementation and its limitations.
 
 ## Examples
 
@@ -258,7 +281,7 @@ Use this to understand intended future architecture. Planned capabilities in thi
 4. Tool Engine — completed.
 5. Agent Runtime — completed.
 6. Memory & Persistence — completed.
-7. Observability — in development.
+7. Observability — completed.
 8. Security & MCP — planned.
 9. Workflows & Multi-Agent — planned.
 10. SDK Stabilization — planned.

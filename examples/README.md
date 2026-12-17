@@ -1,3 +1,4 @@
+
 # Examples
 
 This directory contains runnable examples demonstrating how to use the Agent Runtime & Harness SDK.
@@ -23,6 +24,12 @@ examples/
 │   └── agent_with_tools.py
 ├── memory/
 │   └── session_persistence.py
+├── observability/
+│   ├── basic_observability.py
+│   ├── console_recorder.py
+│   ├── custom_recorder.py
+│   ├── ollama_agent.py
+│   └── multiple_providers.py
 └── integration/
     └── complete_agent.py
 ```
@@ -60,7 +67,7 @@ If you use a different model, update the model name in the example.
 
 | File | Description |
 |---|---|
-| `context/context_builder.py` | Construct messages, estimate token usage and build a context within a token budget. |
+| `context/context_builder.py` | Construct messages, estimate token usage, and build a context within a token budget. |
 
 Run:
 
@@ -90,7 +97,7 @@ uv run python examples/models/ollama_streaming.py
 
 | File | Description |
 |---|---|
-| `tools/registry.py` | Define tools, register them and retrieve definitions. |
+| `tools/registry.py` | Define tools, register them, and retrieve definitions. |
 | `tools/execution.py` | Execute synchronous and asynchronous tools with validated arguments. |
 
 Run:
@@ -122,7 +129,7 @@ These examples require Ollama to be running.
 
 | File | Description |
 |---|---|
-| `memory/session_persistence.py` | Create a persistent session, execute requests and continue the conversation using stored history. |
+| `memory/session_persistence.py` | Create a persistent session, execute requests, and continue the conversation using stored history. |
 
 Run:
 
@@ -132,11 +139,45 @@ uv run python examples/memory/session_persistence.py
 
 The example uses a local SQLite database. It initializes the store explicitly before performing persistence operations.
 
-### 6. Complete Integration
+### 6. Observability
 
 | File | Description |
 |---|---|
-| `integration/complete_agent.py` | Combine context management, model inference, tool execution, agent orchestration and session persistence. |
+| `observability/basic_observability.py` | Create and record lifecycle events directly, without running an agent. |
+| `observability/console_recorder.py` | Send structured events to Python logging. |
+| `observability/custom_recorder.py` | Implement an application-specific event recorder. |
+| `observability/ollama_agent.py` | Observe an Ollama-backed agent execution and build a run summary. |
+| `observability/multiple_providers.py` | Demonstrate sharing the same observability integration across registered model providers. |
+
+Run the standalone examples:
+
+```bash
+uv run python examples/observability/basic_observability.py
+uv run python examples/observability/console_recorder.py
+uv run python examples/observability/custom_recorder.py
+```
+
+These examples do not require a model server.
+
+Run the Ollama integration example:
+
+```bash
+uv run python examples/observability/ollama_agent.py
+```
+
+This example requires a running Ollama server and the configured model.
+
+The multiple-provider example is a configuration template. Register the model adapters available in your environment and configure their provider and model identifiers before running it.
+
+Observability is independent of the model provider. The same event recorder interface can be used with different registered adapters.
+
+See [Observability Documentation](../docs/components/observability.md) and [Observability Example Guide](../docs/examples/observability.md) for further details.
+
+### 7. Complete Integration
+
+| File | Description |
+|---|---|
+| `integration/complete_agent.py` | Combine context management, model inference, tool execution, agent orchestration, and session persistence. |
 
 Run:
 
@@ -150,7 +191,9 @@ This example demonstrates how the SDK components cooperate in a single applicati
 
 All commands are executed from the repository root.
 
-Examples that communicate with Ollama require the Ollama server to be running. Context and tool examples can run independently.
+Examples that communicate with Ollama require the Ollama server to be running. Context, tool, and standalone observability examples can run independently.
+
+Some examples are configuration templates and require provider adapters or model names to be configured before execution.
 
 ## Design principles
 
@@ -160,3 +203,4 @@ Examples that communicate with Ollama require the Ollama server to be running. C
 - Use realistic inputs and explicit configuration.
 - Avoid introducing application frameworks or unnecessary dependencies.
 - Demonstrate component composition in the integration directory.
+- Keep examples aligned with the current public API.
