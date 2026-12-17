@@ -1,6 +1,12 @@
 """Security contracts and implementations for the Agent Runtime SDK."""
 
 from agent_runtime.security.approval import ApprovalCoordinator
+from agent_runtime.security.backend import (
+    BubblewrapSandboxBackend,
+    SandboxBackendError,
+    SandboxExecutionError,
+    SandboxUnavailableError,
+)
 from agent_runtime.security.contracts import (
     ApprovalDecision,
     ApprovalRequest,
@@ -25,6 +31,12 @@ from agent_runtime.security.errors import (
     PermissionDeniedError,
     SecurityError,
 )
+from agent_runtime.security.manager import (
+    SandboxBackendNotConfiguredError,
+    SandboxBackendSelectionError,
+    SandboxManager,
+    SandboxManagerError,
+)
 from agent_runtime.security.oci_backend import (
     OCIBackendError,
     OCIContainerBackend,
@@ -45,6 +57,12 @@ from agent_runtime.security.readiness import (
     SandboxCapabilities,
     inspect_bubblewrap_backend,
     inspect_oci_backend,
+)
+from agent_runtime.security.sandbox import (
+    SandboxBackend,
+    SandboxLimits,
+    SandboxRequest,
+    SandboxResult,
 )
 
 __all__ = [
@@ -80,4 +98,16 @@ __all__ = [
     "SandboxCapabilities",
     "inspect_bubblewrap_backend",
     "inspect_oci_backend",
+    "SandboxBackendNotConfiguredError",
+    "SandboxBackendSelectionError",
+    "SandboxManager",
+    "SandboxManagerError",
+    "BubblewrapSandboxBackend",
+    "SandboxBackendError",
+    "SandboxExecutionError",
+    "SandboxUnavailableError",
+    "SandboxBackend",
+    "SandboxLimits",
+    "SandboxRequest",
+    "SandboxResult",
 ]

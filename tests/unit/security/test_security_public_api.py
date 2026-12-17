@@ -37,6 +37,18 @@ def test_public_api_exports_expected_names() -> None:
         "SandboxCapabilities",
         "inspect_bubblewrap_backend",
         "inspect_oci_backend",
+        "SandboxBackendNotConfiguredError",
+        "SandboxBackendSelectionError",
+        "SandboxManager",
+        "SandboxManagerError",
+        "BubblewrapSandboxBackend",
+        "SandboxBackendError",
+        "SandboxExecutionError",
+        "SandboxUnavailableError",
+"SandboxBackend",
+"SandboxLimits",
+"SandboxRequest",
+"SandboxResult",
     }
 
     assert set(security.__all__) == expected_names
