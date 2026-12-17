@@ -1,4 +1,4 @@
-## [0.2.0] - 2026-12-16
+## [0.4.0] - 2026-12-17
 
 ### Added
 
@@ -12,6 +12,14 @@
 - Oldest-first message removal when the estimated budget is exceeded.
 - Context Engine unit and integration tests.
 - Context Engine documentation.
+- Tool registration and retrieval through `ToolRegistry`.
+- Reusable tool contracts using the Model Layer's `ToolDefinition` and `ToolCall`.
+- JSON Schema validation for tool definitions and invocation arguments.
+- Synchronous and asynchronous tool execution.
+- Normalized `ToolExecutionResult` outcomes.
+- Configurable execution timeouts and output-size limits.
+- Tool execution error handling and validation tests.
+- Tool Engine integration tests and component documentation.
 
 ### Notes
 

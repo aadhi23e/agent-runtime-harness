@@ -39,3 +39,5 @@ Use this as the development checklist. It describes what we need to design, impl
 - Update relevant documentation when architecture or public interfaces change.
 - Keep implementation details close to the component they describe.
 - Avoid duplicating information across documents.
+
+- [Tool Execution Engine](components/tool-engine.md)
