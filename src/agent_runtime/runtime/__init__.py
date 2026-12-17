@@ -4,8 +4,10 @@ from agent_runtime.runtime.config import AgentRunConfig
 from agent_runtime.runtime.errors import (
     AgentConfigurationError,
     AgentExecutionError,
+    AgentMemoryPersistenceError,
     AgentModelExecutionError,
     AgentRuntimeError,
+    AgentSessionNotFoundError,
     AgentStepLimitExceededError,
     AgentToolCallLimitExceededError,
     AgentToolExecutionError,
@@ -22,4 +24,6 @@ __all__ = [
     "AgentStepLimitExceededError",
     "AgentToolCallLimitExceededError",
     "AgentToolExecutionError",
+    "AgentMemoryPersistenceError",
+    "AgentSessionNotFoundError",
 ]

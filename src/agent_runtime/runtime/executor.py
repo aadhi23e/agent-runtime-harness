@@ -1,4 +1,4 @@
-"""Agent execution and tool orchestration."""
+"""Agent execution, tool orchestration, and optional session persistence."""
 
 import json
 from collections.abc import Sequence
@@ -10,6 +10,7 @@ from agent_runtime.context import (
     Message,
     MessageRole,
 )
+from agent_runtime.memory.protocols import SessionStore
 from agent_runtime.models import ModelRegistry
 from agent_runtime.models.contracts import (
     JSONValue,
@@ -20,7 +21,9 @@ from agent_runtime.runtime.config import AgentRunConfig
 from agent_runtime.runtime.errors import (
     AgentConfigurationError,
     AgentExecutionError,
+    AgentMemoryPersistenceError,
     AgentModelExecutionError,
+    AgentSessionNotFoundError,
     AgentStepLimitExceededError,
     AgentToolCallLimitExceededError,
     AgentToolExecutionError,
@@ -33,7 +36,7 @@ from agent_runtime.tools import (
 
 
 class AgentExecutor:
-    """Coordinate model generation and local tool execution."""
+    """Coordinate model generation, tools, and optional session persistence."""
 
     def __init__(
         self,
@@ -41,6 +44,8 @@ class AgentExecutor:
         context_builder: ContextBuilder,
         tool_registry: ToolRegistry | None = None,
         tool_executor: ToolExecutor | None = None,
+        *,
+        session_store: SessionStore | None = None,
     ) -> None:
         if (tool_registry is None) != (tool_executor is None):
             raise ValueError(
@@ -51,6 +56,7 @@ class AgentExecutor:
         self._context_builder = context_builder
         self._tool_registry = tool_registry
         self._tool_executor = tool_executor
+        self._session_store = session_store
 
     async def execute(
         self,
@@ -60,10 +66,25 @@ class AgentExecutor:
         system_instructions: str | None = None,
         developer_instructions: str | None = None,
         budget: ContextBudget | None = None,
+        session_id: str | None = None,
     ) -> ModelResponse:
-        """Run a bounded model/tool orchestration loop."""
+        """Run a bounded model/tool orchestration loop.
+
+        When session_id is provided, messages are treated as new messages
+        for that session. Existing session history is loaded automatically.
+        """
 
         self._validate_execution_inputs(config, messages)
+
+        if session_id is not None:
+            if not isinstance(session_id, str) or not session_id.strip():
+                raise AgentConfigurationError("session_id must be a non-empty string")
+            session_id = session_id.strip()
+
+            if self._session_store is None:
+                raise AgentConfigurationError(
+                    "A SessionStore must be configured to execute with session_id"
+                )
 
         if config.provider is None:
             raise AgentConfigurationError(
@@ -77,7 +98,15 @@ class AgentExecutor:
                 f"No model adapter is registered for provider '{config.provider}'"
             ) from exc
 
-        conversation = list(messages)
+        if session_id is None:
+            conversation = list(messages)
+        else:
+            conversation = await self._load_session_messages(session_id)
+
+            for message in messages:
+                await self._persist_session_message(session_id, message)
+                conversation.append(message)
+
         tool_calls_executed = 0
 
         for step in range(1, config.max_steps + 1):
@@ -135,7 +164,12 @@ class AgentExecutor:
                         f"executed, {requested_calls} requested"
                     )
 
-                conversation.append(self._build_assistant_tool_message(response))
+                assistant_tool_message = self._build_assistant_tool_message(response)
+                await self._persist_and_append(
+                    conversation,
+                    assistant_tool_message,
+                    session_id,
+                )
 
                 for tool_call in response.tool_calls:
                     try:
@@ -151,7 +185,12 @@ class AgentExecutor:
                             "expected ToolExecutionResult"
                         )
 
-                    conversation.append(self._build_tool_result_message(result))
+                    tool_result_message = self._build_tool_result_message(result)
+                    await self._persist_and_append(
+                        conversation,
+                        tool_result_message,
+                        session_id,
+                    )
                     tool_calls_executed += 1
 
                 if step == config.max_steps:
@@ -163,13 +202,71 @@ class AgentExecutor:
                 continue
 
             if response.message is not None:
-                conversation.append(response.message)
+                await self._persist_and_append(
+                    conversation,
+                    response.message,
+                    session_id,
+                )
 
             return response
 
         raise AgentStepLimitExceededError(
             f"Agent exceeded its maximum of {config.max_steps} model steps"
         )
+
+    async def _load_session_messages(
+        self,
+        session_id: str,
+    ) -> list[Message]:
+        """Load the existing conversation history for a session."""
+
+        if self._session_store is None:
+            raise AgentConfigurationError("No SessionStore is configured")
+
+        try:
+            session = await self._session_store.get_session(session_id)
+            if session is None:
+                raise AgentSessionNotFoundError(
+                    f"Session {session_id!r} does not exist"
+                )
+
+            return list(await self._session_store.list_messages(session_id))
+        except AgentSessionNotFoundError:
+            raise
+        except Exception as exc:
+            raise AgentMemoryPersistenceError(
+                f"Could not load session {session_id!r}"
+            ) from exc
+
+    async def _persist_session_message(
+        self,
+        session_id: str,
+        message: Message,
+    ) -> None:
+        """Persist one message to the active session."""
+
+        if self._session_store is None:
+            raise AgentConfigurationError("No SessionStore is configured")
+
+        try:
+            await self._session_store.append_message(session_id, message)
+        except Exception as exc:
+            raise AgentMemoryPersistenceError(
+                f"Could not persist a message for session {session_id!r}"
+            ) from exc
+
+    async def _persist_and_append(
+        self,
+        conversation: list[Message],
+        message: Message,
+        session_id: str | None,
+    ) -> None:
+        """Persist a message when session-backed, then update local history."""
+
+        if session_id is not None:
+            await self._persist_session_message(session_id, message)
+
+        conversation.append(message)
 
     @staticmethod
     def _validate_execution_inputs(

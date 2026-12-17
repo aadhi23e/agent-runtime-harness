@@ -27,3 +27,11 @@ class AgentStepLimitExceededError(AgentExecutionError):
 
 class AgentToolCallLimitExceededError(AgentExecutionError):
     """Raised when the agent exceeds its configured tool-call limit."""
+
+
+class AgentSessionNotFoundError(AgentExecutionError):
+    """Raised when an execution references a session that does not exist."""
+
+
+class AgentMemoryPersistenceError(AgentExecutionError):
+    """Raised when the runtime cannot load or persist session data."""

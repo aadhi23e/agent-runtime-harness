@@ -1,101 +1,78 @@
-
 # Context Management Engine
 
-The Context Management Engine constructs and manages normalized
-conversation context before it is passed to a model provider.
+The Context Management Engine constructs and manages normalized conversation context before it is passed to a model provider.
+
+It is independent of model providers and persistence implementations. The runtime or application supplies the information that needs to be considered; the Context Engine prepares that information for model requests.
 
 ## Responsibilities
 
 - Represent normalized messages and content parts.
-- Preserve text, image and file references.
-- Estimate token usage.
-- Assemble system instructions, developer instructions and messages.
+- Preserve text, image, and file references.
+- Estimate token usage through a token-counter interface.
+- Assemble system instructions, developer instructions, and messages.
 - Enforce configurable input token budgets.
-- Remove older messages when the context exceeds its budget.
+- Remove older conversation messages when context exceeds its budget.
 - Report token-estimation completeness and truncation information.
 
-### Context Engine
+## Context construction
 
-Prepares and manages model-ready context from structured information supplied by the runtime or application.
-
-Responsibilities:
-
-- Define normalized message and content structures.
-- Assemble model-ready messages.
-- Estimate token usage.
-- Manage context token budgets.
-- Preserve required instructions and recent messages.
-- Apply basic message selection and truncation.
-- Report context budget status and dropped messages.
-
-Future capabilities:
-
-- Model-assisted summarization.
-- Semantic history selection.
-- Tool-call-aware history management.
-- Provider-specific token counting.
-
-## Context Construction
-
-The ContextBuilder accepts:
+`ContextBuilder` accepts:
 
 - Optional system instructions.
 - Optional developer instructions.
 - An ordered sequence of normalized messages.
 - An optional context budget.
 
-The builder preserves message order and structured content.
+The builder preserves message order and structured content while assembling the context.
 
-## Budget Management
+## Budget management
 
 The available input budget is calculated as:
 
 `max_context_tokens - reserved_output_tokens - safety_margin_tokens`
 
-When the estimated context exceeds the available budget, the builder
-removes older conversation messages first.
+When the estimated context exceeds the available budget, the builder removes older conversation messages first.
 
-System and developer instructions and the latest conversation message
-are protected.
+System and developer instructions and the latest conversation message are protected.
 
-The builder raises ContextBudgetExceededError when the required
-context cannot fit.
+The builder raises `ContextBudgetExceededError` when the required context cannot fit.
 
-Messages are removed as complete units. Partial message truncation
-and LLM-based summarization are not currently supported.
+Messages are removed as complete units. Partial message truncation and model-assisted summarization are not currently supported.
 
-## Token Estimation
+## Token estimation
 
-ApproximateTokenCounter uses a configurable character-based heuristic.
-
-It is not an exact model tokenizer.
+`ApproximateTokenCounter` uses a configurable character-based heuristic. It is not an exact model tokenizer.
 
 - Text receives an estimated token count.
 - Images may receive a configured estimate.
-- File references are not counted because their contents are unknown.
+- File references are not counted when their contents are unknown.
 - Message overhead is configurable.
 
-TokenUsage exposes:
+`TokenUsage` exposes:
 
 - `is_approximate`: whether the counting method is approximate.
 - `is_complete`: whether all content parts have an estimate.
 - `uncounted_content_parts`: how many content parts were not counted.
 
-A budget result is not confirmed when the estimate is incomplete.
+A budget result is not confirmed when the estimate is incomplete. Applications should communicate this limitation rather than treating an incomplete estimate as an exact token count.
 
-Applications are responsible for displaying appropriate warnings.
+## Component boundaries
 
-## Outside the Current Scope
+| Component | Responsibility |
+|---|---|
+| Context Engine | Construct model-ready context and manage context budgets |
+| Agent Runtime | Supply conversation information and coordinate execution |
+| Memory | Persist and retrieve session or memory records |
+| Model Layer | Convert normalized requests into provider-specific operations |
 
-The Context Engine does not:
+The Context Engine does not access the database, retrieve documents, call language models, or perform application logging.
 
-- Retrieve documents or memories.
-- Extract or process PDF files.
-- Store conversation history.
-- Call language models.
-- Summarize messages using an LLM.
-- Convert normalized messages into provider-specific requests.
-- Configure application logging or terminal output.
+## Current limitations
 
-These responsibilities belong to other SDK components or the
-application integrating the SDK.
+- Token estimation is approximate unless a more accurate counter is supplied.
+- File references do not imply that file contents have been extracted.
+- Images and files are represented as content references; this component does not process their contents.
+- Message truncation removes complete older messages.
+- Model-assisted summarization and semantic history selection are not implemented.
+
+Potential future capabilities include provider-specific token counting, tool-call-aware history management, semantic history selection, and model-assisted summarization.

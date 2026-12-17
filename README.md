@@ -1,79 +1,79 @@
-
 # Agent Runtime & Harness
 
-A modular, model-independent Python Agent SDK for building, orchestrating, and observing AI agents.
+A modular, model-independent Python SDK for building and executing AI agents.
 
-> **Status:** Early development — architecture and SDK foundation.
+> **Status:** Early development — v0.6.0 completed; v0.7.0 Observability in development.
 
 ## Overview
 
-Agent Runtime & Harness is a reusable Python SDK designed to provide the core infrastructure required to build AI agents.
+Agent Runtime & Harness is a reusable Python SDK that provides the core infrastructure for building AI agents.
 
-Instead of implementing model communication, tool execution, context management, and agent orchestration separately in every application, developers can use a common framework with clearly defined interfaces.
+It brings together model communication, context construction, tool execution, agent orchestration, and session persistence through modular components with clearly defined interfaces.
 
-The goal is to make agent development more reusable, extensible, testable, and observable.
+The SDK is designed to be reusable across different applications rather than tied to a particular assistant, user interface, model provider, or storage backend.
 
 ## Project Goals
 
 - Provide a reusable Python SDK for building AI agents.
 - Support multiple model providers through a common interface.
 - Provide a flexible tool registration and execution system.
-- Manage conversation context and token budgets.
-- Orchestrate agent execution through a controlled execution loop.
-- Support session memory and persistent execution state.
-- Provide execution events, tracing, logging, and metrics.
-- Integrate with external tools through MCP.
-- Support secure and controlled tool execution.
-- Provide foundations for workflows and multi-agent systems.
+- Construct model-ready context and manage token budgets.
+- Coordinate bounded agent execution.
+- Persist conversation sessions and messages.
+- Provide execution events, tracing, and metrics through an optional observability layer.
+- Support external tools through MCP.
+- Provide foundations for controlled execution, workflows, and multi-agent systems.
 
-## Planned Components
+## Implemented Components
 
-| Component | Responsibility |
-|---|---|
-| Context Engine | Builds and manages model-ready context |
-| Model Layer | Provides a common interface for model providers |
-| Tool Engine | Registers, validates, and executes tools |
-| Agent Runtime | Coordinates agent execution and the execution loop |
-| Memory | Stores and retrieves information |
-| Persistence | Stores sessions and execution state |
-| Observability | Provides events, logs, traces, and metrics |
-| Sandbox | Supports isolated and restricted execution |
-| MCP Integration | Connects external MCP-compatible tools |
-| Workflow Engine | Coordinates multi-step workflows |
-| Multi-Agent | Supports collaboration between agents |
+| Component | Responsibility | Status |
+|---|---|---|
+| Context Engine | Normalized messages, context construction, and token budgeting | Implemented |
+| Model Layer | Provider-independent model contracts and adapters | Implemented |
+| Tool Engine | Tool registration, validation, and execution | Implemented |
+| Agent Runtime | Bounded model and tool orchestration | Implemented |
+| Memory & Persistence | Session storage, message history, and long-term memory records | Implemented |
+| Observability | Events, traces, metrics, and execution summaries | In development |
+| Security & Sandbox | Permissions and controlled execution | Planned |
+| MCP Integration | External MCP-compatible tool integration | Planned |
+| Workflow Engine | Multi-step workflow execution | Planned |
+| Multi-Agent | Agent coordination and delegation | Planned |
 
-These components will be implemented progressively. Not all features are available yet.
+The status describes the current implementation, not just the existence of an interface or design document.
 
 ## Architecture
 
-The project follows a modular package architecture.
+The SDK follows a modular architecture within a single installable Python package.
 
-Each component has a defined responsibility and communicates with other components through explicit interfaces.
+Each component owns a specific responsibility and communicates through explicit interfaces. The Agent Runtime coordinates execution without taking ownership of provider communication, tool implementation, context construction, or persistence.
 
-The Agent Runtime coordinates the components but does not implement every component's internal functionality.
+See:
 
-See [Architecture](docs/architecture.md) and [SDK Foundation](docs/sdk-foundation.md).
+- [Architecture](docs/architecture.md)
+- [SDK Foundation](docs/sdk-foundation.md)
+- [Component Documentation](docs/components/)
 
-## Planned Model Providers
+## Supported Model Providers
 
-Initial providers:
+Initial provider adapters:
 
 - Ollama
 - llama.cpp
 
-The provider interface is designed to allow additional integrations without changing the core runtime.
+The Model Layer uses normalized contracts so additional providers can be integrated without changing the Agent Runtime.
 
 ## Technology Stack
 
-- Python 3.14
-- Pydantic
+- Python 3.14+
 - HTTPX
+- JSON Schema validation
+- SQLite through Python's standard library
 - pytest
 - pytest-asyncio
 - Ruff
 - uv
 
-Additional dependencies will be introduced only when required by a component.
+The core dependency set is intentionally small. Additional dependencies will be introduced when a component has a clear requirement for them.
 
 ## Installation
 
@@ -88,69 +88,180 @@ cd agent-runtime-harness
 uv sync
 ```
 
-## Quick Start
+## Usage
 
-The public API is still being designed. The following illustrates the intended developer experience, not an available implementation.
+The SDK provides component-level APIs. The following is an illustrative example of the current Runtime integration; it assumes a running Ollama server and the required model are available.
 
 ```python
-from agent_runtime import Agent
+import asyncio
 
-agent = Agent(
-    model="ollama/llama3.2:3b",
-    instructions="You are a helpful assistant.",
+from agent_runtime.context import (
+    ApproximateTokenCounter,
+    ContextBuilder,
+    Message,
+    MessageRole,
 )
+from agent_runtime.models import ModelRegistry, OllamaAdapter
+from agent_runtime.runtime import AgentExecutor, AgentRunConfig
 
-result = await agent.run("Hello!")
 
-print(result)
+async def main() -> None:
+    async with OllamaAdapter() as adapter:
+        registry = ModelRegistry()
+        registry.register(adapter)
+
+        executor = AgentExecutor(
+            model_registry=registry,
+            context_builder=ContextBuilder(
+                ApproximateTokenCounter(),
+            ),
+        )
+
+        response = await executor.execute(
+            AgentRunConfig(
+                provider="ollama",
+                model="llama3.2:3b",
+            ),
+            [
+                Message(
+                    role=MessageRole.USER,
+                    content="Explain what an AI agent is.",
+                )
+            ],
+        )
+
+        if response.message is not None:
+            for part in response.message.content:
+                if hasattr(part, "text"):
+                    print(part.text)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
+
+See the [Examples](examples/README.md) for focused examples of each component and complete SDK integration.
+
+## Examples
+
+Examples are organized by component:
+
+| Directory | Demonstrates |
+|---|---|
+| `examples/context/` | Context construction and token budgeting |
+| `examples/models/` | Model generation, concurrency, and streaming |
+| `examples/tools/` | Tool registration and execution |
+| `examples/runtime/` | Agent execution and tool orchestration |
+| `examples/memory/` | Session persistence and memory records |
+| `examples/integrated/` | A complete persistent tool-using agent |
+
+Examples that require a model server or a particular model are documented with their prerequisites.
 
 ## Development
 
-Run the test suite:
+Install dependencies:
+
+```bash
+uv sync
+```
+
+Run the complete quality checks:
+
+```bash
+uv run python scripts/check.py
+```
+
+Format the project:
+
+```bash
+uv run python scripts/format.py
+```
+
+Run the test suite directly:
 
 ```bash
 uv run pytest
 ```
 
-Run linting:
+# Documentation
 
-```bash
-uv run ruff check .
-```
+This directory contains the technical documentation for Agent Runtime & Harness.
 
-Format code:
+It describes the SDK architecture, component responsibilities, design decisions, and development roadmap.
 
-```bash
-uv run ruff format .
-```
-
-## Documentation
+## Core Documentation
 
 | Document | Purpose |
 |---|---|
-| [Documentation Index](docs/README.md) | Navigate project documentation |
-| [Architecture](docs/architecture.md) | Understand component relationships |
-| [SDK Foundation](docs/sdk-foundation.md) | Understand design principles and boundaries |
-| [Milestones](docs/milestones.md) | Track planned releases and deliverables |
-| [Stages](docs/stages.md) | Track the implementation sequence |
+| [Architecture](architecture.md) | Overall SDK architecture, component relationships, and execution flow |
+| [SDK Foundation](sdk-foundation.md) | Project goals, design principles, and architectural boundaries |
+| [Milestones](milestones.md) | Release targets, deliverables, and milestone status |
+| [Stages](stages.md) | Implementation stages and development checklists |
+| [Architecture Plan](plan/architecture.md) | Planned architectural evolution and future component integration |
+
+## Component Documentation
+
+| Document | Purpose |
+|---|---|
+| [Context Engine](components/context-engine.md) | Messages, context construction, token estimation, and budgeting |
+| [Model Layer](components/model-layer.md) | Normalized model contracts, adapters, and provider integration |
+| [Tool Engine](components/tool-engine.md) | Tool registration, validation, and execution |
+| [Agent Runtime](components/agent-runtime.md) | Agent execution lifecycle, tool orchestration, and session integration |
+| [Memory & Persistence](components/memory-persistence.md) | Session storage, message history, and long-term memory records |
+| Observability | Planned execution events, traces, metrics, and summaries |
+
+Observability documentation will be added as its implementation stages are completed.
+
+## Examples
+
+Runnable examples are maintained separately in [`../examples/README.md`](../examples/README.md).
+
+They demonstrate individual component usage and complete SDK integration.
+
+## How to Use These Documents
+
+### Architecture
+
+Read this first to understand how the SDK components interact.
+
+### SDK Foundation
+
+Use this to understand the design principles and boundaries that guide implementation.
+
+### Component Documentation
+
+Read the relevant component document when using or extending an individual module.
+
+### Milestones and Stages
+
+Use milestones to track release progress and stages to follow implementation work.
+
+### Architecture Plan
+
+Use this to understand intended future architecture. Planned capabilities in this document must not be interpreted as implemented functionality.
+
+## Documentation Guidelines
+
+- Keep documentation aligned with the actual implementation.
+- Do not describe planned functionality as implemented.
+- Update component documentation when public interfaces or responsibilities change.
+- Keep implementation details close to the component they describe.
+- Avoid duplicating the same technical explanation across multiple documents.
+- Link to component documentation instead of copying entire sections.
+
 
 ## Development Roadmap
 
-The planned progression is:
-
-1. SDK foundation and architecture.
-2. Context Management Engine.
-3. Model Provider Layer.
-4. Tool Execution Engine.
-5. Agent Runtime and execution loop.
-6. Memory and persistence.
-7. Observability.
-8. Security and sandbox.
-9. MCP integration.
-10. Workflow engine.
-11. Multi-agent orchestration.
-12. SDK stabilization and release.
+1. SDK Foundation — completed.
+2. Context Engine — completed.
+3. Model Layer — completed.
+4. Tool Engine — completed.
+5. Agent Runtime — completed.
+6. Memory & Persistence — completed.
+7. Observability — in development.
+8. Security & MCP — planned.
+9. Workflows & Multi-Agent — planned.
+10. SDK Stabilization — planned.
 
 See [Milestones](docs/milestones.md) for release targets and [Stages](docs/stages.md) for implementation details.
 
@@ -166,7 +277,7 @@ It is not intended to be:
 - A replacement for model inference servers.
 - A general-purpose operating system automation tool.
 
-Applications such as personal assistants, research agents, and coding agents can be built using this SDK.
+Applications such as personal assistants, research agents, and coding agents can be built using the SDK.
 
 ## Contributing
 

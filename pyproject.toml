@@ -1,7 +1,7 @@
 
 [project]
 name = "agent-runtime-harness"
-version = "0.5.0"
+version = "0.6.0"
 description = "A modular Python SDK for building, orchestrating, and observing AI agents."
 readme = "README.md"
 requires-python = ">=3.14"
