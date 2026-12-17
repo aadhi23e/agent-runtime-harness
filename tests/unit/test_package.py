@@ -2,7 +2,7 @@ import agent_runtime
 
 
 def test_package_version() -> None:
-    assert agent_runtime.__version__ == "0.7.0"
+    assert agent_runtime.__version__ == "0.7.1"
 
 
 def test_package_import() -> None:

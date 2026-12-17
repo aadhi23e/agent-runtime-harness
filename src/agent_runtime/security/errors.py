@@ -19,3 +19,7 @@ class ApprovalRejectedError(SecurityError):
 
 class ApprovalExpiredError(SecurityError):
     """Raised when an approval request expires before a decision."""
+
+
+class ApprovalProviderError(SecurityError):
+    """Raised when an approval provider fails or returns an invalid response."""

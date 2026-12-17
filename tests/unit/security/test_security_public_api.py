@@ -21,6 +21,8 @@ def test_public_api_exports_expected_names() -> None:
         "RuleBasedPermissionPolicy",
         "SecurityContext",
         "SecurityError",
+        "ApprovalCoordinator",
+        "ApprovalProviderError",
     }
 
     assert set(security.__all__) == expected_names

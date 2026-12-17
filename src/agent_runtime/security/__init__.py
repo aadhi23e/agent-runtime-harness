@@ -1,5 +1,6 @@
 """Security contracts and implementations for the Agent Runtime SDK."""
 
+from agent_runtime.security.approval import ApprovalCoordinator
 from agent_runtime.security.contracts import (
     ApprovalDecision,
     ApprovalRequest,
@@ -11,6 +12,7 @@ from agent_runtime.security.contracts import (
 )
 from agent_runtime.security.errors import (
     ApprovalExpiredError,
+    ApprovalProviderError,
     ApprovalRejectedError,
     ApprovalRequiredError,
     PermissionDeniedError,
@@ -26,9 +28,11 @@ from agent_runtime.security.protocols import (
 )
 
 __all__ = [
+    "ApprovalCoordinator",
     "ApprovalDecision",
     "ApprovalExpiredError",
     "ApprovalProvider",
+    "ApprovalProviderError",
     "ApprovalRejectedError",
     "ApprovalRequest",
     "ApprovalRequiredError",
