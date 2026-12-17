@@ -29,9 +29,26 @@ class BubblewrapSandboxBackend:
 
     The host system runtime is mounted read-only. The requested workspace is
     mounted read-write at /workspace. Network access is disabled by default.
+
+    Bubblewrap itself is launched with a minimal host environment. The
+    sandbox receives a separate, explicitly constructed environment.
     """
 
     _SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    _HOST_ENVIRONMENT = {
+        "PATH": _SYSTEM_PATH,
+        "LANG": "C.UTF-8",
+    }
+
+    _SYSTEM_DIRECTORIES = (
+        "/usr",
+        "/etc",
+        "/bin",
+        "/sbin",
+        "/lib",
+        "/lib64",
+    )
 
     def __init__(
         self,
@@ -71,8 +88,10 @@ class BubblewrapSandboxBackend:
                 "/",
                 "--",
                 "/bin/true",
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
+                env=self._HOST_ENVIRONMENT,
             )
         except OSError as exc:
             raise SandboxUnavailableError(
@@ -94,7 +113,7 @@ class BubblewrapSandboxBackend:
         if process.returncode != 0:
             detail = stderr.decode("utf-8", errors="replace").strip()
             raise SandboxUnavailableError(
-                f"Bubblewrap cannot create the required sandbox: "
+                "Bubblewrap cannot create the required sandbox: "
                 f"{detail or 'namespace check failed'}"
             )
 
@@ -116,6 +135,10 @@ class BubblewrapSandboxBackend:
 
     @staticmethod
     def _validate_workspace(workspace: Path) -> Path:
+        """Resolve and validate the workspace before mounting it."""
+        if not isinstance(workspace, Path):
+            raise SandboxExecutionError("The sandbox workspace must be a pathlib.Path.")
+
         try:
             resolved = workspace.expanduser().resolve(strict=True)
         except (OSError, RuntimeError) as exc:
@@ -142,6 +165,7 @@ class BubblewrapSandboxBackend:
         request: SandboxRequest,
         workspace: Path,
     ) -> list[str]:
+        """Build the Bubblewrap command with controlled namespace settings."""
         command = [
             executable,
             "--die-with-parent",
@@ -152,16 +176,9 @@ class BubblewrapSandboxBackend:
         if request.limits.network_access:
             command.append("--share-net")
 
-        # Expose only the runtime directories needed to launch common
-        # Linux executables. These mounts are read-only.
-        for system_path in (
-            "/usr",
-            "/etc",
-            "/bin",
-            "/sbin",
-            "/lib",
-            "/lib64",
-        ):
+        # Expose the system runtime as read-only. The workspace is the only
+        # explicitly writable host directory.
+        for system_path in cls._SYSTEM_DIRECTORIES:
             if Path(system_path).exists():
                 command.extend(["--ro-bind", system_path, system_path])
 
@@ -185,9 +202,17 @@ class BubblewrapSandboxBackend:
                 "--setenv",
                 "HOME",
                 "/tmp",
+                "--setenv",
+                "TMPDIR",
+                "/tmp",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
             ]
         )
 
+        # SandboxRequest validates reserved variables before this point.
+        # Caller values therefore cannot override PATH, HOME, or loader settings.
         for key, value in sorted(request.environment.items()):
             command.extend(["--setenv", key, value])
 
@@ -199,6 +224,7 @@ class BubblewrapSandboxBackend:
         stream: asyncio.StreamReader,
         max_bytes: int,
     ) -> tuple[bytes, bool]:
+        """Drain a stream while retaining at most max_bytes."""
         output = bytearray()
         truncated = False
 
@@ -218,6 +244,7 @@ class BubblewrapSandboxBackend:
         process: asyncio.subprocess.Process,
         data: bytes | None,
     ) -> None:
+        """Write optional input and close the process stdin stream."""
         if process.stdin is None:
             return
 
@@ -236,6 +263,7 @@ class BubblewrapSandboxBackend:
 
     @staticmethod
     def _kill_process_group(process: asyncio.subprocess.Process) -> None:
+        """Kill the Bubblewrap process group if it is still running."""
         if process.returncode is not None:
             return
 
@@ -245,6 +273,7 @@ class BubblewrapSandboxBackend:
             pass
 
     async def execute(self, request: SandboxRequest) -> SandboxResult:
+        """Execute a command inside the configured Bubblewrap sandbox."""
         if not isinstance(request, SandboxRequest):
             raise TypeError("request must be a SandboxRequest instance.")
 
@@ -262,6 +291,7 @@ class BubblewrapSandboxBackend:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 start_new_session=True,
+                env=self._HOST_ENVIRONMENT,
             )
         except OSError as exc:
             raise SandboxExecutionError(

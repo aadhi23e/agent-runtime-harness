@@ -16,6 +16,11 @@ from agent_runtime.security.backend import (
 )
 from agent_runtime.security.sandbox import SandboxRequest
 
+environment = {
+    "APP_MODE": "development",
+    "LOG_LEVEL": "DEBUG",
+}
+
 
 async def main() -> None:
     """Run a command inside Bubblewrap."""
@@ -37,9 +42,11 @@ async def main() -> None:
             command=(
                 "sh",
                 "-c",
-                "echo 'Hello from Bubblewrap' && pwd",
+                "echo 'Hello from Bubblewrap' && "
+                "echo \"APP_MODE=$APP_MODE\" && pwd",
             ),
             working_directory=workspace,
+            environment=environment,  # Pass it here
         )
 
         result = await backend.execute(request)
