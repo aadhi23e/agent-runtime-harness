@@ -1,4 +1,4 @@
-"""Security contracts and protocols for the Agent Runtime SDK."""
+"""Security contracts and implementations for the Agent Runtime SDK."""
 
 from agent_runtime.security.contracts import (
     ApprovalDecision,
@@ -15,6 +15,10 @@ from agent_runtime.security.errors import (
     ApprovalRequiredError,
     PermissionDeniedError,
     SecurityError,
+)
+from agent_runtime.security.policy import (
+    PermissionRule,
+    RuleBasedPermissionPolicy,
 )
 from agent_runtime.security.protocols import (
     ApprovalProvider,
@@ -34,6 +38,8 @@ __all__ = [
     "PermissionEffect",
     "PermissionPolicy",
     "PermissionRequest",
+    "PermissionRule",
+    "RuleBasedPermissionPolicy",
     "SecurityContext",
     "SecurityError",
 ]

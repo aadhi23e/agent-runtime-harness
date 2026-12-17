@@ -17,6 +17,8 @@ def test_public_api_exports_expected_names() -> None:
         "PermissionEffect",
         "PermissionPolicy",
         "PermissionRequest",
+        "PermissionRule",
+        "RuleBasedPermissionPolicy",
         "SecurityContext",
         "SecurityError",
     }
