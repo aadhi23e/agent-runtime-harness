@@ -2,13 +2,18 @@
 
 from agent_runtime.tools.contracts import (
     RegisteredTool,
+    ToolExecutionLimits,
     ToolExecutionResult,
 )
 from agent_runtime.tools.errors import (
     ToolAlreadyRegisteredError,
     ToolArgumentValidationError,
     ToolError,
+    ToolExecutionError,
+    ToolExecutionTimeoutError,
     ToolNotFoundError,
+    ToolOutputLimitError,
+    ToolOutputSerializationError,
     ToolRegistrationError,
     ToolSchemaError,
 )
@@ -22,9 +27,14 @@ __all__ = [
     "ToolArgumentValidationError",
     "ToolArgumentValidator",
     "ToolError",
+    "ToolExecutionError",
+    "ToolExecutionLimits",
     "ToolExecutionResult",
+    "ToolExecutionTimeoutError",
     "ToolExecutor",
     "ToolNotFoundError",
+    "ToolOutputLimitError",
+    "ToolOutputSerializationError",
     "ToolRegistrationError",
     "ToolRegistry",
     "ToolSchemaError",

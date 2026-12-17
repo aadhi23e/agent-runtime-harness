@@ -1,5 +1,6 @@
 """Contracts for registered tools and their execution results."""
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -25,6 +26,30 @@ class RegisteredTool:
         """Return the registered tool name."""
 
         return self.definition.name
+
+
+@dataclass(frozen=True, slots=True)
+class ToolExecutionLimits:
+    """Resource limits applied to each tool execution."""
+
+    timeout_seconds: float = 30.0
+    max_output_bytes: int = 1_048_576
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
+            or self.timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a finite positive number")
+
+        if (
+            isinstance(self.max_output_bytes, bool)
+            or not isinstance(self.max_output_bytes, int)
+            or self.max_output_bytes <= 0
+        ):
+            raise ValueError("max_output_bytes must be a positive integer")
 
 
 @dataclass(frozen=True, slots=True)

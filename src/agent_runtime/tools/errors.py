@@ -23,3 +23,19 @@ class ToolSchemaError(ToolRegistrationError):
 
 class ToolArgumentValidationError(ToolError):
     """Raised when tool arguments do not match the parameter schema."""
+
+
+class ToolExecutionError(ToolError):
+    """Base exception for tool execution failures."""
+
+
+class ToolExecutionTimeoutError(ToolExecutionError):
+    """Raised when a tool exceeds its execution timeout."""
+
+
+class ToolOutputLimitError(ToolExecutionError):
+    """Raised when a tool result exceeds the configured output limit."""
+
+
+class ToolOutputSerializationError(ToolExecutionError):
+    """Raised when a tool result cannot be serialized as JSON."""
