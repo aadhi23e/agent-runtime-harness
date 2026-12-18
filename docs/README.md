@@ -13,6 +13,7 @@ The documentation describes the SDK architecture, design decisions, development 
 | [SDK Foundation](sdk-foundation.md) | Defines the SDK's goals, boundaries, design principles, and public API expectations. |
 | [Milestones](milestones.md) | Describes planned versions and the main deliverables for each release. |
 | [Stages](stages.md) | Describes the development stages and implementation checklist. |
+| [MCP Integration](components/mcp.md) | Explains MCP transports, connection lifecycle, remote tool discovery, registration, execution, and security integration. |
 
 ## How to Use These Documents
 

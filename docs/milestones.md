@@ -120,38 +120,21 @@ Each milestone represents a meaningful improvement to the SDK. A milestone is co
 
 ### v0.7.0 — Observability
 
-**Status: In Progress**
+**Status: Completed**
 
-**Goal:** Make agent execution measurable, traceable, and debuggable without coupling the SDK to a particular monitoring backend.
-
-Planned implementation:
-
-| Stage | Scope |
-|---|---|
-| 7.1 | Observability contracts and event models |
-| 7.2 | Execution tracing and correlation IDs |
-| 7.3 | Model-call and tool-execution metrics |
-| 7.4 | Runtime execution summaries |
-| 7.5 | In-memory recorder and JSONL exporter |
-| 7.6 | Runtime integration and tests |
-
-Design requirements:
-
-- Observability must be optional.
-- Agent execution must work without an observability backend.
-- Instrumentation must not change model or tool execution semantics.
-- Events must use structured, typed contracts.
-- Timing, execution status, usage, and tool outcomes should be captured where available.
-- Secrets, API keys, and unrestricted prompt contents must not be recorded by default.
-- External observability systems must be supported through adapters rather than mandatory dependencies.
-
-OpenTelemetry integration is a possible future adapter, not a mandatory dependency for this milestone.
+- Observability contracts and event models.
+- Execution tracing and correlation IDs.
+- Model-call and tool-execution metrics.
+- Runtime execution summaries.
+- In-memory recorder and JSONL exporter.
+- Runtime integration and tests.
+- Observability documentation and examples.
 
 ### v0.8.0 — Security & MCP
 
-**Status: In Progress**
+**Status: Completed — pending release validation**
 
-**Completed — Security & Sandbox**
+**Security & Sandbox**
 
 - Tool permission contracts.
 - Ordered rule-based permission policies with default-deny behavior.
@@ -169,19 +152,25 @@ OpenTelemetry integration is a possible future adapter, not a mandatory dependen
 - Sandbox security-boundary tests.
 - Security examples and documentation.
 
-**Planned — MCP**
+**MCP Integration**
 
 - MCP client integration.
+- Stdio and Streamable HTTP transport configuration.
 - Server connection and lifecycle management.
-- External tool discovery.
-- Normalization of MCP tools into common Tool Engine contracts.
-- Remote tool execution through the common execution path.
-- Permission and approval enforcement for MCP tools.
-- Connection failure and timeout handling.
-- Multiple MCP server integration tests.
-- MCP examples and documentation.
+- Remote tool discovery.
+- MCP tool normalization into common Tool Engine contracts.
+- Namespaced remote tool registration.
+- Remote execution through the common ToolExecutor path.
+- Permission and approval enforcement through existing security integration.
+- Connection and remote execution error normalization.
+- MCP unit tests and integration examples.
+- MCP component documentation.
 
-**Completion criteria:** Security and MCP capabilities must both be implemented, tested, documented, and validated before v0.8.0 is considered complete.
+**Release validation**
+
+The combined Security & MCP milestone is complete when implementation, tests, documentation, examples, public API verification, and release checks pass.
+
+The v0.8.0 release tag is created only after that validation.
 
 ### v0.9.0 — Workflows & Multi-Agent
 

@@ -133,6 +133,25 @@ The application is responsible for creating sessions before using them. When no 
 
 Session persistence is incremental. It is not a transaction covering the entire agent execution.
 
+## MCP tools
+
+The Agent Runtime can use MCP tools through its existing Tool Engine integration.
+
+Applications can:
+
+1. Create a `ToolRegistry`.
+2. Connect to MCP servers using `MCPManager`.
+3. Allow the manager to discover and register remote tools.
+4. Supply the registry and a configured `ToolExecutor` to `AgentExecutor`.
+
+The runtime then exposes those registered tool definitions to the model and executes model-requested calls through the normal Tool Engine path.
+
+The runtime does not manage MCP connections directly. The application is responsible for connecting servers before execution and closing them when they are no longer needed.
+
+Security policies configured on the `ToolExecutor` also apply to MCP-registered tools.
+
+See [MCP Integration](mcp.md) for the connection and registration workflow.
+
 ## Failure handling
 
 The runtime exposes a consistent exception hierarchy.
