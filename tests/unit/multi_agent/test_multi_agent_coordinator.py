@@ -1,5 +1,6 @@
 """Tests for multi-agent task delegation."""
 
+from collections.abc import Sequence
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,7 @@ from agent_runtime.multi_agent.contracts import AgentDefinition, AgentTask
 from agent_runtime.multi_agent.coordinator import AgentCoordinator
 from agent_runtime.multi_agent.errors import (
     AgentDelegationError,
+    AgentNotFoundError,
     DelegationLimitExceededError,
 )
 from agent_runtime.multi_agent.registry import AgentRegistry
@@ -17,10 +19,6 @@ from agent_runtime.observability import EventType
 from agent_runtime.runtime.config import AgentRunConfig
 from agent_runtime.runtime.executor import AgentExecutor
 from agent_runtime.security.contracts import SecurityContext
-
-from collections.abc import Sequence
-from agent_runtime.context.messages import ContentPart
-from agent_runtime.multi_agent.errors import AgentNotFoundError
 
 
 class RecordingEventRecorder:
