@@ -14,8 +14,8 @@ Each milestone represents a meaningful improvement to the SDK. A milestone is co
 | v0.4.0 | Tool Engine | Completed | Tool registration, validation, and execution |
 | v0.5.0 | Agent Runtime | Completed | Bounded agent execution and tool orchestration |
 | v0.6.0 | Memory & Persistence | Completed | Session storage, message history, and memory foundations |
-| v0.7.0 | Observability | In Progress | Structured events, execution tracing, and metrics |
-| v0.8.0 | Security & MCP | Planned | Tool permissions, controlled execution, and MCP integration |
+| v0.7.0 | Observability | Completed | Structured events, execution tracing, and metrics |
+| v0.8.0 | Security & MCP | In Progress | Tool permissions, approval workflows, sandboxed execution, and MCP integration |
 | v0.9.0 | Workflows & Multi-Agent | Planned | Workflow execution and agent coordination |
 | v1.0.0 | Stable SDK | Planned | Stabilized API, documentation, testing, and packaging |
 
@@ -149,18 +149,39 @@ OpenTelemetry integration is a possible future adapter, not a mandatory dependen
 
 ### v0.8.0 — Security & MCP
 
-**Status: Planned**
+**Status: In Progress**
 
-Potential deliverables:
+**Completed — Security & Sandbox**
 
 - Tool permission contracts.
-- Approval policies.
-- Controlled execution interfaces.
-- Sandbox integration.
+- Ordered rule-based permission policies with default-deny behavior.
+- Approval-required execution and approval decision handling.
+- Security enforcement integrated into Tool Engine execution.
+- Security context propagation from Agent Runtime.
+- Common sandbox request, result, limits, and backend contracts.
+- Linux Bubblewrap sandbox backend.
+- OCI container sandbox backend using Docker or Podman.
+- Cross-platform sandbox backend discovery.
+- Backend readiness and capability reporting.
+- Automatic backend selection with explicit backend preference.
+- Shared sandbox environment validation.
+- Filesystem, network, and environment isolation hardening.
+- Sandbox security-boundary tests.
+- Security examples and documentation.
+
+**Planned — MCP**
+
 - MCP client integration.
+- Server connection and lifecycle management.
 - External tool discovery.
-- Remote tool execution.
-- Permission mapping and error handling.
+- Normalization of MCP tools into common Tool Engine contracts.
+- Remote tool execution through the common execution path.
+- Permission and approval enforcement for MCP tools.
+- Connection failure and timeout handling.
+- Multiple MCP server integration tests.
+- MCP examples and documentation.
+
+**Completion criteria:** Security and MCP capabilities must both be implemented, tested, documented, and validated before v0.8.0 is considered complete.
 
 ### v0.9.0 — Workflows & Multi-Agent
 

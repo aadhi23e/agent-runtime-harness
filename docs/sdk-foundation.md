@@ -53,8 +53,8 @@ agent_runtime/
     runtime/
     memory/
     observability/       # v0.7.0
-    security/            # planned
-    mcp/                 # planned
+    security/            # implemented — v0.8.0
+    mcp/                 # planned — v0.8.0
     workflows/           # planned
     multi_agent/         # planned
 ```
@@ -73,8 +73,8 @@ Individual components may be extracted into separate distributions in the future
 | Runtime | Agent lifecycle and execution loop | Provider-specific HTTP communication |
 | Memory | Session and memory storage interfaces and implementations | Model generation or context construction |
 | Observability | Structured runtime events, identifiers, metric contracts, recorders, and run summaries | Agent orchestration, business decisions, and telemetry storage |
-| Security | Permission and isolation mechanisms | Model reasoning |
-| MCP | External protocol communication | Internal tool implementation |
+| Security | Permission policies, approval workflows, sandbox contracts, and controlled execution | Model reasoning and application-specific authorization |
+| MCP | External MCP protocol communication and tool integration | Internal tool implementation and agent orchestration |
 | Workflows | Multi-step execution | Provider-specific communication |
 | Multi-Agent | Agent coordination and delegation | Provider implementation |
 
@@ -129,17 +129,40 @@ The runtime owns validation and orchestration of requested tools.
 
 ## 8. Tool Execution and Security
 
-Tools are registered and executed through the SDK's Tool Engine.
+Tools are registered, validated, and executed through the SDK's Tool Engine.
 
 Current execution support includes:
 
 - Argument validation.
-- Timeouts.
-- Error handling.
+- Execution timeouts.
 - Output-size limits.
 - Normalized execution results.
+- Permission policy evaluation.
+- Default-deny rule-based permission policies.
+- Approval-required execution.
+- Security context propagation from Agent Runtime.
 
-Permissions, approval policies, and process isolation belong to the planned Security milestone.
+The Security component provides controlled execution interfaces and sandbox backends.
+
+Implemented sandbox backends:
+
+- Bubblewrap on supported Linux environments.
+- OCI containers through Docker or Podman.
+
+The SDK supports backend discovery, readiness inspection, capability reporting, and backend selection.
+
+Sandbox execution applies filesystem and network isolation controls, environment validation, and supported resource limits. Exact capabilities depend on the selected backend.
+
+### Security limitations
+
+- Bubblewrap is Linux-specific.
+- OCI execution requires a working container runtime and a locally available image.
+- OCI CPU-time limits are not supported; CPU quota is a separate control.
+- Bubblewrap does not currently enforce the configured memory and CPU resource limits.
+- Sandbox isolation guarantees depend on the host operating system, kernel, runtime configuration, and backend capabilities.
+- Sandbox execution is not a substitute for application-level authorization or a complete security boundary against every host-level threat.
+
+MCP integration is planned. External tools must use the common Tool Engine execution path so configured permission and approval policies remain enforceable.
 
 The SDK should not provide unrestricted shell or arbitrary Python execution by default.
 

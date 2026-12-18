@@ -34,7 +34,7 @@ The SDK is designed to be reusable across different applications rather than tie
 | Agent Runtime | Bounded model and tool orchestration | Implemented |
 | Memory & Persistence | Session storage, message history, and long-term memory records | Implemented |
 | Observability | Runtime events, identifiers, metric contracts, recorders, and execution summaries | Implemented |
-| Security & Sandbox | Permissions and controlled execution | Planned |
+| Security & Sandbox | Permission policies, approval workflows, and controlled sandbox execution | Implemented |
 | MCP Integration | External MCP-compatible tool integration | Planned |
 | Workflow Engine | Multi-step workflow execution | Planned |
 | Multi-Agent | Agent coordination and delegation | Planned |
@@ -79,6 +79,24 @@ The initial implementation includes:
 Observability works independently of the selected model provider and does not require an external telemetry backend.
 
 See [Observability Documentation](docs/components/observability.md) and [Observability Examples](docs/examples/observability.md) for details.
+
+## Security & Sandbox
+
+The SDK provides optional tool permission enforcement and controlled command execution.
+
+The initial implementation includes:
+
+- Rule-based permission policies with default-deny behavior.
+- Approval-required tool execution.
+- Security context propagation through Agent Runtime.
+- Bubblewrap sandboxing on supported Linux environments.
+- OCI container sandboxing through Docker or Podman.
+- Sandbox backend discovery, readiness checks, and capability reporting.
+- Filesystem, network, and environment validation.
+
+Sandbox guarantees and resource-limit support depend on the selected backend and host environment.
+
+See [Sandbox Security Boundaries](docs/security/sandbox-boundaries.md) for implementation details and limitations.
 
 ## Technology Stack
 
@@ -175,6 +193,7 @@ Examples are organized by component:
 | `examples/memory/` | Session persistence and memory records |
 | `examples/integrated/` | A complete persistent tool-using agent |
 | `examples/observability/` | Standalone event recording, custom recorders, run summaries, and runtime integration |
+| `examples/security/` | Permission policies, approval workflows, sandbox backends, and backend selection |
 
 Examples that require a model server or a particular model are documented with their prerequisites.
 
