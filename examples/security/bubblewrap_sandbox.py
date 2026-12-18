@@ -42,8 +42,7 @@ async def main() -> None:
             command=(
                 "sh",
                 "-c",
-                "echo 'Hello from Bubblewrap' && "
-                "echo \"APP_MODE=$APP_MODE\" && pwd",
+                "echo 'Hello from Bubblewrap' && echo \"APP_MODE=$APP_MODE\" && pwd",
             ),
             working_directory=workspace,
             environment=environment,  # Pass it here

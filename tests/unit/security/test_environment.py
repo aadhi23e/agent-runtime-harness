@@ -37,10 +37,10 @@ def test_valid_environment_is_preserved() -> None:
         "API_ENDPOINT": "http://localhost:8000",
         "FEATURE_ENABLED": "true",
     }
-    environment={
+    environment = {
         "APP_MODE": "production",
         "LOG_LEVEL": "INFO",
-        }
+    }
 
     assert validate_sandbox_environment(environment) == environment
 
