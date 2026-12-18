@@ -172,6 +172,7 @@ def test_command_mounts_only_requested_workspace(tmp_path: Path) -> None:
         f"type=bind,source={tmp_path},target=/workspace,bind-propagation=rprivate"
     )
 
+
 def test_workspace_must_exist(tmp_path: Path) -> None:
     with pytest.raises(OCIBackendError, match="does not exist"):
         OCIContainerBackend._validate_workspace(tmp_path / "missing")
