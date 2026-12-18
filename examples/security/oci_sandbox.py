@@ -52,11 +52,17 @@ async def main() -> None:
             command=(
                 "python",
                 "-c",
-                "print('Hello from an isolated OCI container')",
+                "import os; "
+                "print('Hello from an isolated OCI container'); "
+                "print('APP_MODE=' + os.environ.get('APP_MODE', '')); "
+                "print('WORKSPACE=' + os.getcwd())",
             ),
             working_directory=workspace,
+            environment={
+                "APP_MODE": "development",
+                "LOG_LEVEL": "DEBUG",
+            },
         )
-
         result = await backend.execute(request)
 
         print("\n=== Sandbox Result ===")

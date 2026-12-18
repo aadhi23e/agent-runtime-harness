@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import os
 import shutil
+import signal
 import uuid
 from pathlib import Path
 
@@ -23,15 +26,17 @@ class OCIExecutionError(OCIBackendError):
 
 
 class OCIContainerBackend:
-    """Execute commands inside hardened Linux containers using Docker or Podman.
+    """Execute commands inside hardened Docker or Podman containers.
 
-    The backend requires a pre-existing image. It never pulls images
+    The backend requires a pre-existing image and never pulls images
     automatically. The container root filesystem is read-only, networking
-    is disabled, and only the requested workspace is writable.
+    is disabled by default, and only the requested workspace is writable.
 
-    This backend provides container isolation, not a guarantee equivalent
-    to a dedicated virtual machine or a separately hardened host.
+    This provides container isolation, not isolation equivalent to a
+    dedicated virtual machine or a separately hardened host.
     """
+
+    _TMPFS_SIZE_BYTES = 67_108_864
 
     def __init__(
         self,
@@ -45,14 +50,33 @@ class OCIContainerBackend:
         cpus: float = 1.0,
         runtime_timeout_seconds: float = 10.0,
     ) -> None:
-        if runtime not in {"docker", "podman"}:
+        if not isinstance(runtime, str) or runtime not in {"docker", "podman"}:
             raise ValueError("runtime must be 'docker' or 'podman'.")
 
-        if not isinstance(image, str) or not image.strip():
-            raise ValueError("image must be a non-empty image reference.")
+        if (
+            not isinstance(image, str)
+            or not image.strip()
+            or image.startswith("-")
+            or any(character.isspace() for character in image)
+            or "\x00" in image
+        ):
+            raise ValueError("image must be a valid non-empty image reference.")
 
-        if not isinstance(container_user, str) or not container_user.strip():
-            raise ValueError("container_user must be a non-empty string.")
+        if (
+            not isinstance(container_user, str)
+            or not container_user.strip()
+            or any(character.isspace() for character in container_user)
+            or "\x00" in container_user
+            or container_user.startswith("-")
+        ):
+            raise ValueError("container_user must be a valid non-empty user.")
+
+        if executable is not None and (
+            not isinstance(executable, str)
+            or not executable.strip()
+            or "\x00" in executable
+        ):
+            raise ValueError("executable must be a non-empty string when supplied.")
 
         if (
             not isinstance(default_memory_limit_bytes, int)
@@ -68,15 +92,21 @@ class OCIContainerBackend:
         ):
             raise ValueError("max_processes must be a positive integer.")
 
-        if not isinstance(cpus, (int, float)) or isinstance(cpus, bool) or cpus <= 0:
-            raise ValueError("cpus must be positive.")
+        if (
+            not isinstance(cpus, (int, float))
+            or isinstance(cpus, bool)
+            or not math.isfinite(cpus)
+            or cpus <= 0
+        ):
+            raise ValueError("cpus must be a finite positive number.")
 
         if (
             not isinstance(runtime_timeout_seconds, (int, float))
             or isinstance(runtime_timeout_seconds, bool)
+            or not math.isfinite(runtime_timeout_seconds)
             or runtime_timeout_seconds <= 0
         ):
-            raise ValueError("runtime_timeout_seconds must be positive.")
+            raise ValueError("runtime_timeout_seconds must be finite and positive.")
 
         self._runtime = runtime
         self._executable = executable or runtime
@@ -88,6 +118,7 @@ class OCIContainerBackend:
         self._runtime_timeout_seconds = float(runtime_timeout_seconds)
 
     def _resolve_executable(self) -> str:
+        """Resolve the configured OCI executable."""
         executable = shutil.which(self._executable)
         if executable is None:
             raise OCIUnavailableError(
@@ -95,21 +126,36 @@ class OCIContainerBackend:
             )
         return executable
 
-    async def check_available(self) -> bool:
-        """Check whether the CLI can communicate with its container daemon."""
+    @staticmethod
+    def _kill_process_group(process: asyncio.subprocess.Process) -> None:
+        """Terminate a runtime CLI process and its local child processes."""
+        if process.returncode is not None:
+            return
+
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    async def _run_control_command(
+        self,
+        *arguments: str,
+        error_message: str,
+    ) -> tuple[int, bytes, bytes]:
+        """Run a bounded-time OCI control command."""
         executable = self._resolve_executable()
 
         try:
             process = await asyncio.create_subprocess_exec(
                 executable,
-                "info",
+                *arguments,
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,
             )
         except OSError as exc:
-            raise OCIUnavailableError(
-                f"Unable to start the {self._runtime} runtime."
-            ) from exc
+            raise OCIUnavailableError(error_message) from exc
 
         try:
             stdout, stderr = await asyncio.wait_for(
@@ -117,22 +163,40 @@ class OCIContainerBackend:
                 timeout=self._runtime_timeout_seconds,
             )
         except TimeoutError as exc:
-            process.kill()
+            self._kill_process_group(process)
             await process.wait()
             raise OCIUnavailableError(
-                f"{self._runtime} daemon check timed out."
+                f"{error_message} The operation timed out."
             ) from exc
+        except BaseException:
+            self._kill_process_group(process)
+            await process.wait()
+            raise
 
-        if process.returncode != 0:
+        return process.returncode or 0, stdout, stderr
+
+    async def check_available(self) -> bool:
+        """Check whether the CLI can communicate with its container daemon."""
+        returncode, _, stderr = await self._run_control_command(
+            "info",
+            error_message=f"Unable to check the {self._runtime} runtime.",
+        )
+
+        if returncode != 0:
             detail = stderr.decode("utf-8", errors="replace").strip()
             raise OCIUnavailableError(
-                f"{self._runtime} daemon is unavailable: {detail or 'info failed'}"
+                f"{self._runtime} daemon is unavailable: "
+                f"{detail or 'info command failed'}"
             )
 
-        return bool(stdout or process.returncode == 0)
+        return True
 
     @staticmethod
     def _validate_workspace(workspace: Path) -> Path:
+        """Resolve and validate the host workspace directory."""
+        if not isinstance(workspace, Path):
+            raise OCIExecutionError("The sandbox workspace must be a pathlib.Path.")
+
         try:
             resolved = workspace.expanduser().resolve(strict=True)
         except (OSError, RuntimeError) as exc:
@@ -145,6 +209,11 @@ class OCIContainerBackend:
                 "The sandbox workspace must be an existing non-root directory."
             )
 
+        # OCI --mount uses comma-separated key/value fields. Reject commas
+        # instead of allowing a host path to alter mount options.
+        if "," in str(resolved):
+            raise OCIExecutionError("The sandbox workspace path cannot contain commas.")
+
         return resolved
 
     def _build_command(
@@ -154,19 +223,23 @@ class OCIContainerBackend:
         workspace: Path,
         container_name: str,
     ) -> list[str]:
+        """Build a hardened OCI container invocation."""
         memory_limit = (
             request.limits.memory_limit_bytes or self._default_memory_limit_bytes
         )
+
+        network_mode = "bridge" if request.limits.network_access else "none"
 
         command = [
             executable,
             "run",
             "--rm",
             "--interactive",
+            "--init",
             "--name",
             container_name,
             "--pull=never",
-            ("--network=bridge" if request.limits.network_access else "--network=none"),
+            f"--network={network_mode}",
             "--read-only",
             "--user",
             self._container_user,
@@ -178,10 +251,15 @@ class OCIContainerBackend:
             str(self._cpus),
             "--memory",
             str(memory_limit),
+            # Equal memory and memory-swap limits prevent additional swap use.
+            "--memory-swap",
+            str(memory_limit),
+            "--ulimit",
+            "core=0",
             "--tmpfs",
-            "/tmp:rw,noexec,nosuid,nodev,size=67108864",
+            f"/tmp:rw,noexec,nosuid,nodev,size={self._TMPFS_SIZE_BYTES},mode=1777",
             "--mount",
-            f"type=bind,src={workspace},dst=/workspace",
+            f"type=bind,source={workspace},target=/workspace,bind-propagation=rprivate",
             "--workdir",
             "/workspace",
         ]
@@ -197,6 +275,7 @@ class OCIContainerBackend:
         stream: asyncio.StreamReader,
         max_bytes: int,
     ) -> tuple[bytes, bool]:
+        """Drain a stream while retaining at most max_bytes."""
         output = bytearray()
         truncated = False
 
@@ -216,6 +295,7 @@ class OCIContainerBackend:
         process: asyncio.subprocess.Process,
         data: bytes | None,
     ) -> None:
+        """Write optional input and close the runtime process stdin."""
         if process.stdin is None:
             return
 
@@ -244,8 +324,10 @@ class OCIContainerBackend:
                 "rm",
                 "--force",
                 container_name,
+                stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
             )
         except OSError:
             return
@@ -256,10 +338,11 @@ class OCIContainerBackend:
                 timeout=self._runtime_timeout_seconds,
             )
         except TimeoutError:
-            process.kill()
+            self._kill_process_group(process)
             await process.wait()
 
     async def execute(self, request: SandboxRequest) -> SandboxResult:
+        """Execute a command inside a hardened OCI container."""
         if not isinstance(request, SandboxRequest):
             raise TypeError("request must be a SandboxRequest instance.")
 
@@ -291,6 +374,7 @@ class OCIContainerBackend:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,
             )
         except OSError as exc:
             raise OCIExecutionError(
@@ -318,18 +402,18 @@ class OCIContainerBackend:
         timed_out = False
 
         try:
-            await asyncio.wait_for(
-                process.wait(),
-                timeout=request.limits.timeout_seconds,
-            )
-        except TimeoutError:
-            timed_out = True
-            process.kill()
-            await process.wait()
-        except BaseException:
-            if process.returncode is None:
-                process.kill()
+            try:
+                await asyncio.wait_for(
+                    process.wait(),
+                    timeout=request.limits.timeout_seconds,
+                )
+            except TimeoutError:
+                timed_out = True
+                self._kill_process_group(process)
                 await process.wait()
+        except BaseException:
+            self._kill_process_group(process)
+            await process.wait()
             raise
         finally:
             await stdin_task
@@ -371,32 +455,11 @@ class OCIContainerBackend:
 
     async def check_image_available(self) -> bool:
         """Check whether the configured image exists locally."""
-        executable = self._resolve_executable()
+        returncode, _, _ = await self._run_control_command(
+            "image",
+            "inspect",
+            self._image,
+            error_message=(f"Unable to inspect the configured {self._runtime} image."),
+        )
 
-        try:
-            process = await asyncio.create_subprocess_exec(
-                executable,
-                "image",
-                "inspect",
-                self._image,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        except OSError as exc:
-            raise OCIUnavailableError(
-                f"Unable to inspect the configured {self._runtime} image."
-            ) from exc
-
-        try:
-            await asyncio.wait_for(
-                process.communicate(),
-                timeout=self._runtime_timeout_seconds,
-            )
-        except TimeoutError as exc:
-            process.kill()
-            await process.wait()
-            raise OCIUnavailableError(
-                f"{self._runtime} image inspection timed out."
-            ) from exc
-
-        return process.returncode == 0
+        return returncode == 0

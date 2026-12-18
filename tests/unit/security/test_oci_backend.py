@@ -167,13 +167,10 @@ def test_command_mounts_only_requested_workspace(tmp_path: Path) -> None:
     )
 
     mount_index = command.index("--mount")
-    mount = command[mount_index + 1]
-
-    assert f"src={tmp_path}" in mount
-    assert "dst=/workspace" in mount
-    assert "--workdir" in command
-    assert command[command.index("--workdir") + 1] == "/workspace"
-
+    mount_value = command[mount_index + 1]
+    assert mount_value == (
+        f"type=bind,source={tmp_path},target=/workspace,bind-propagation=rprivate"
+    )
 
 def test_workspace_must_exist(tmp_path: Path) -> None:
     with pytest.raises(OCIBackendError, match="does not exist"):
