@@ -187,6 +187,19 @@ uv run python examples/integration/complete_agent.py
 
 This example demonstrates how the SDK components cooperate in a single application workflow.
 
+## Workflows
+
+| Example | Description |
+|---|---|
+| `workflows/research_pipeline.py` | Demonstrates a sequential workflow with multiple steps and shared state. |
+| `workflows/agent_workflow.py` | Demonstrates a workflow coordinating multiple agents. |
+
+## Multi-Agent
+
+| Example | Description |
+|---|---|
+| `multi_agent/delegation.py` | Demonstrates agent registration and task delegation through AgentCoordinator. |
+
 ## Running examples
 
 All commands are executed from the repository root.

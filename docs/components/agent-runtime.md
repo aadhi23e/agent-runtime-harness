@@ -176,6 +176,20 @@ Instead, the runtime converts the failure into a model-readable tool result. The
 
 Unexpected exceptions raised by the tool executor itself are wrapped in `AgentToolExecutionError`.
 
+## Workflow and Multi-Agent integration
+
+Agent Runtime can be used as an execution backend for the SDK's Workflow
+and Multi-Agent components.
+
+- Workflows can coordinate multiple operations and pass outputs between steps.
+- Multi-Agent Orchestration can delegate tasks to registered AgentExecutor
+  instances.
+- Delegated execution continues to use the normal Agent Runtime execution
+  lifecycle, Tool Engine, security checks, and observability integration.
+
+The Agent Runtime remains responsible for executing an individual agent run.
+Workflow and Multi-Agent components coordinate those executions.
+
 ## Public API
 
 The runtime public API is exposed through `agent_runtime.runtime`. It includes `AgentExecutor`, `AgentRunConfig`, and the runtime exception types listed above.

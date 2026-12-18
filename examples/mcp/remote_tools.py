@@ -40,9 +40,7 @@ async def main() -> None:
         selected_tool = "filesystem__list_allowed_directories"
 
         if selected_tool not in registry:
-            raise RuntimeError(
-                f"The MCP server did not expose '{selected_tool}'."
-            )
+            raise RuntimeError(f"The MCP server did not expose '{selected_tool}'.")
 
         # Demonstrate the normal Tool Engine security path.
         # All tools are denied unless explicitly allowed by this policy.

@@ -15,8 +15,8 @@ Each milestone represents a meaningful improvement to the SDK. A milestone is co
 | v0.5.0 | Agent Runtime | Completed | Bounded agent execution and tool orchestration |
 | v0.6.0 | Memory & Persistence | Completed | Session storage, message history, and memory foundations |
 | v0.7.0 | Observability | Completed | Structured events, execution tracing, and metrics |
-| v0.8.0 | Security & MCP | In Progress | Tool permissions, approval workflows, sandboxed execution, and MCP integration |
-| v0.9.0 | Workflows & Multi-Agent | Planned | Workflow execution and agent coordination |
+| v0.8.0 | Security & MCP | completed | Tool permissions, approval workflows, sandboxed execution, and MCP integration |
+| v0.9.0 | Workflows & Multi-Agent | completed | Workflow execution and agent coordination |
 | v1.0.0 | Stable SDK | Planned | Stabilized API, documentation, testing, and packaging |
 
 ## Milestone Details
@@ -172,21 +172,35 @@ The combined Security & MCP milestone is complete when implementation, tests, do
 
 The v0.8.0 release tag is created only after that validation.
 
-### v0.9.0 — Workflows & Multi-Agent
+### v0.9.0 — Workflows & Multi-Agent Orchestration
 
-**Status: Planned**
+**Status:** Completed — pending release validation
 
-Potential deliverables:
+**Deliverables:**
 
-- Sequential workflows.
-- Conditional execution.
-- Workflow state.
-- Step failure handling and retries.
-- Checkpointing and resume.
-- Agent registration and delegation.
-- Agent coordination.
-- Result aggregation.
-- Execution limits.
+- Sequential workflow definition and execution.
+- Shared workflow context and step outputs.
+- Workflow results and execution status tracking.
+- Step-level failure handling and timeout support.
+- Workflow lifecycle observability events.
+- Agent definitions and agent registry.
+- Multi-agent task delegation through existing AgentExecutor instances.
+- Delegation and task lifecycle observability events.
+- Security context propagation for delegated execution.
+- Workflow and Multi-Agent public APIs.
+- Workflow and Multi-Agent examples.
+- Unit and integration test coverage.
+
+**Completion criteria:**
+
+- [x] Workflow execution and result handling implemented.
+- [x] Multi-Agent registry and delegation implemented.
+- [x] Observability integration implemented.
+- [x] Security context propagated during delegation.
+- [x] Public APIs verified.
+- [x] Examples implemented and executed successfully.
+- [x] Test suite passes.
+- [ ] Documentation and release validation completed.
 
 ### v1.0.0 — Stable SDK
 

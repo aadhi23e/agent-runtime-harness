@@ -301,8 +301,8 @@ Use this to understand intended future architecture. Planned capabilities in thi
 5. Agent Runtime — completed.
 6. Memory & Persistence — completed.
 7. Observability — completed.
-8. Security & MCP — planned.
-9. Workflows & Multi-Agent — planned.
+8. Security & MCP — completed.
+9. Workflows & Multi-Agent — completed.
 10. SDK Stabilization — planned.
 
 See [Milestones](docs/milestones.md) for release targets and [Stages](docs/stages.md) for implementation details.

@@ -25,6 +25,19 @@ class EventType(StrEnum):
     RUN_COMPLETED = "run_completed"
     RUN_FAILED = "run_failed"
 
+    WORKFLOW_STARTED = "workflow_started"
+    WORKFLOW_STEP_STARTED = "workflow_step_started"
+    WORKFLOW_STEP_COMPLETED = "workflow_step_completed"
+    WORKFLOW_STEP_FAILED = "workflow_step_failed"
+    WORKFLOW_COMPLETED = "workflow_completed"
+    WORKFLOW_FAILED = "workflow_failed"
+
+    AGENT_DELEGATION_STARTED = "agent_delegation_started"
+    AGENT_TASK_STARTED = "agent_task_started"
+    AGENT_TASK_COMPLETED = "agent_task_completed"
+    AGENT_DELEGATION_COMPLETED = "agent_delegation_completed"
+    AGENT_DELEGATION_FAILED = "agent_delegation_failed"
+
 
 @dataclass(frozen=True, slots=True)
 class RuntimeEvent:

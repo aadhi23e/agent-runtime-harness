@@ -176,6 +176,32 @@ summary = build_run_summary(
 
 In production code, retain the run ID from the emitted `RUN_STARTED` event or your own run orchestration context rather than assuming the first event is always present.
 
+## Workflow and Multi-Agent events
+
+The observability integration also records orchestration lifecycle events.
+
+### Workflow events
+
+- `WORKFLOW_STARTED`
+- `WORKFLOW_STEP_STARTED`
+- `WORKFLOW_STEP_COMPLETED`
+- `WORKFLOW_STEP_FAILED`
+- `WORKFLOW_COMPLETED`
+- `WORKFLOW_FAILED`
+
+### Multi-Agent events
+
+- `AGENT_DELEGATION_STARTED`
+- `AGENT_TASK_STARTED`
+- `AGENT_TASK_COMPLETED`
+- `AGENT_DELEGATION_COMPLETED`
+- `AGENT_DELEGATION_FAILED`
+
+These events use the existing RuntimeEvent and EventRecorder contracts.
+
+Event recording is best-effort. Failures in an event recorder must not
+silently change the outcome of workflow or delegated agent execution.
+
 ## Current limitations
 
 - The initial implementation is in-process; it does not persist events.

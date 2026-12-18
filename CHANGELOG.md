@@ -105,6 +105,12 @@
 - Sandbox filesystem, network, and environment hardening.
 - Sandbox security-boundary tests and security examples.
 - Security and sandbox documentation.
+- Added sequential workflow orchestration with shared workflow context,
+  step results, timeout handling, and configurable failure behavior.
+- Added Multi-Agent orchestration with agent registration, task delegation,
+  and structured task results.
+- Added workflow and delegation lifecycle events to observability.
+- Added workflow and Multi-Agent examples.
 
 ### Improved
 
@@ -115,6 +121,8 @@
 - Tool execution now enforces configured permission and approval policies before invoking tools.
 - Sandbox execution now supports backend discovery, readiness inspection, and capability-aware selection.
 - Sandbox workspace, environment, and isolation configuration validation.
+- Extended orchestration integration with the existing Agent Runtime,
+  security context, and EventRecorder interfaces.
 
 ### Notes
 
@@ -133,3 +141,8 @@
 - OCI CPU quota is supported, but total CPU-time limits are not.
 - Sandbox capabilities and isolation guarantees depend on the selected backend and host environment.
 - MCP integration remains planned and is not part of the current implementation.
+- Multi-Agent task execution is sequential in this release.
+- Workflow execution does not currently provide durable resumption or
+  distributed scheduling.
+- Agent executors and model configurations must be prepared by the
+  application before registration.

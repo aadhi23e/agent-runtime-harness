@@ -42,3 +42,7 @@ Use this as the development checklist. It describes what we need to design, impl
 - Avoid duplicating information across documents.
 
 - [Tool Execution Engine](components/tool-engine.md)
+- [Workflows](components/workflows.md) — Sequential workflow execution,
+  shared context, step results, and failure handling.
+- [Multi-Agent Orchestration](components/multi-agent.md) — Agent registration,
+  task delegation, and coordinated execution.
