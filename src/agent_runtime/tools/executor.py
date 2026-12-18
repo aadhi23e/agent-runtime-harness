@@ -1,4 +1,4 @@
-"""Execution engine for registered tools."""
+"""Validate, authorize, and execute registered tools."""
 
 import asyncio
 import inspect
@@ -7,6 +7,13 @@ from collections.abc import Mapping
 from time import perf_counter
 
 from agent_runtime.models.contracts import ToolCall
+from agent_runtime.security import (
+    ApprovalCoordinator,
+    PermissionDecision,
+    PermissionPolicy,
+    PermissionRequest,
+    SecurityContext,
+)
 from agent_runtime.tools.contracts import (
     ToolExecutionLimits,
     ToolExecutionResult,
@@ -21,17 +28,66 @@ from agent_runtime.tools.schema import ToolArgumentValidator
 
 
 class ToolExecutor:
-    """Validate and execute registered tools."""
+    """Validate, authorize, and execute registered tools."""
 
     def __init__(
         self,
         registry: ToolRegistry,
         validator: ToolArgumentValidator | None = None,
         limits: ToolExecutionLimits | None = None,
+        *,
+        permission_policy: PermissionPolicy | None = None,
+        approval_coordinator: ApprovalCoordinator | None = None,
     ) -> None:
+        if permission_policy is None and approval_coordinator is not None:
+            raise ValueError("approval_coordinator requires a permission_policy")
+
         self._registry = registry
         self._validator = validator or ToolArgumentValidator()
         self._limits = limits or ToolExecutionLimits()
+        self._permission_policy = permission_policy
+        self._approval_coordinator = (
+            approval_coordinator or ApprovalCoordinator()
+            if permission_policy is not None
+            else None
+        )
+
+    async def _authorize(
+        self,
+        tool_call: ToolCall,
+        arguments: Mapping[str, object],
+        security_context: SecurityContext | None,
+    ) -> None:
+        """Authorize a validated tool call before invoking its function."""
+
+        if self._permission_policy is None:
+            return
+
+        permission_request = PermissionRequest(
+            tool_name=tool_call.name,
+            tool_call_id=tool_call.id,
+            principal_id=(
+                security_context.principal_id if security_context is not None else None
+            ),
+            run_id=(security_context.run_id if security_context is not None else None),
+            arguments=arguments,
+        )
+
+        decision = await self._permission_policy.evaluate(permission_request)
+
+        if not isinstance(decision, PermissionDecision):
+            raise TypeError(
+                "Permission policy returned an invalid decision; "
+                "expected PermissionDecision"
+            )
+
+        if self._approval_coordinator is None:
+            raise RuntimeError("Security approval coordinator is not configured")
+
+        await self._approval_coordinator.authorize(
+            permission_request,
+            decision,
+        )
 
     async def _invoke(
         self,
@@ -77,8 +133,13 @@ class ToolExecutor:
                 f"(received {output_size} bytes)."
             )
 
-    async def execute(self, tool_call: ToolCall) -> ToolExecutionResult:
-        """Execute a tool call and return a normalized result."""
+    async def execute(
+        self,
+        tool_call: ToolCall,
+        *,
+        security_context: SecurityContext | None = None,
+    ) -> ToolExecutionResult:
+        """Authorize and execute a tool call."""
 
         started_at = perf_counter()
 
@@ -88,6 +149,12 @@ class ToolExecutor:
             arguments = self._validator.validate_arguments(
                 tool.definition,
                 tool_call.arguments,
+            )
+
+            await self._authorize(
+                tool_call,
+                arguments,
+                security_context,
             )
 
             execution_task = asyncio.create_task(self._invoke(tool.function, arguments))

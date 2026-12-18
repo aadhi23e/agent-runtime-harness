@@ -131,3 +131,21 @@ The Tool Engine does not:
 - Own end-to-end execution tracing or observability.
 
 The Agent Runtime coordinates model requests, tool execution, and the agent loop. The Tool Engine provides the execution capability used by that Runtime.
+
+## MCP tool integration
+
+The Tool Engine can execute remote MCP tools through the same registry and executor used for local Python tools.
+
+`MCPToolAdapter` converts discovered MCP tool definitions into `ToolDefinition` instances and registers remote callables in `ToolRegistry`.
+
+When an MCP tool is invoked through `ToolExecutor`, the normal execution pipeline still applies:
+
+- JSON Schema argument validation.
+- Configured execution limits.
+- Permission policy evaluation.
+- Approval handling, when configured.
+- Normalized execution results and errors.
+
+The Tool Engine does not communicate with MCP servers directly. The MCP component owns transport and remote invocation.
+
+See [MCP Integration](mcp.md) for connection configuration, discovery, and execution details.

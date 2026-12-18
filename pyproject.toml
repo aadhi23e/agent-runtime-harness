@@ -1,7 +1,7 @@
 
 [project]
 name = "agent-runtime-harness"
-version = "0.7.0"
+version = "0.8.0"
 description = "A modular Python SDK for building, orchestrating, and observing AI agents."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -30,6 +30,7 @@ classifiers = [
 dependencies = [
     "httpx>=0.28,<1.0",
     "jsonschema>=4.23,<5",
+    "mcp>=2.0,<3.0",
 ]
 
 [dependency-groups]
@@ -50,6 +51,8 @@ packages = ["src/agent_runtime"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra"
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 88

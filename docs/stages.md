@@ -292,20 +292,44 @@ These capabilities can be introduced in later milestones when there is a concret
 
 **Milestone:** v0.8.0
 
-**Status: Planned**
+**Status: Completed**
 
-- [ ] Define permission interfaces.
-- [ ] Add tool permission policies.
-- [ ] Add approval-required execution.
-- [ ] Define sandbox interface.
-- [ ] Add workspace restrictions.
-- [ ] Implement or integrate an isolated execution backend.
-- [ ] Add resource limits.
-- [ ] Add network restrictions where supported.
-- [ ] Test security boundaries.
-- [ ] Document supported isolation guarantees.
+### Security Contracts and Policies
 
-**Completion:** Supported tools can execute under defined permission and isolation policies.
+- [x] Define security context and permission contracts.
+- [x] Define permission effects and decisions.
+- [x] Implement ordered rule-based permission policies.
+- [x] Implement default-deny behavior.
+- [x] Define approval provider interface.
+- [x] Implement approval coordination and decision handling.
+- [x] Add security policy and approval tests.
+
+### Tool Execution Enforcement
+
+- [x] Integrate permission evaluation into Tool Engine execution.
+- [x] Validate tool arguments before permission evaluation.
+- [x] Propagate security context from Agent Runtime.
+- [x] Enforce approval decisions before tool invocation.
+- [x] Normalize security failures into tool execution results.
+- [x] Test allowed, denied, and approval-required execution.
+
+### Sandbox Infrastructure
+
+- [x] Define sandbox request, result, limits, and backend contracts.
+- [x] Implement Linux Bubblewrap backend.
+- [x] Implement OCI container backend using Docker and Podman.
+- [x] Add cross-platform backend discovery.
+- [x] Add backend readiness and capability reporting.
+- [x] Implement backend selection and execution management.
+- [x] Validate sandbox environment variables.
+- [x] Apply filesystem and network isolation controls.
+- [x] Apply supported resource limits.
+- [x] Verify sandbox security boundaries.
+- [x] Add backend and manager tests.
+- [x] Add runnable security examples.
+- [x] Document isolation guarantees and limitations.
+
+**Completion:** Tool execution can be controlled through permission and approval policies, and supported commands can execute through configured sandbox backends with documented isolation guarantees and limitations.
 
 ## Stage 8 — MCP Integration
 
@@ -317,14 +341,14 @@ These capabilities can be introduced in later milestones when there is a concret
 - [ ] Implement connection management.
 - [ ] Discover remote tools.
 - [ ] Normalize external tool definitions.
-- [ ] Execute remote tools.
+- [ ] Execute remote tools through the common Tool Engine path.
 - [ ] Normalize results.
 - [ ] Handle timeouts and connection errors.
-- [ ] Map permissions where supported.
+- [ ] Preserve permission and approval enforcement.
 - [ ] Test multiple MCP servers.
 - [ ] Document integration and limitations.
 
-**Completion:** Agents can use external MCP tools through the SDK's common tool interface.
+**Completion:** Agents can use external MCP tools through the SDK's common tool interface without bypassing Tool Engine security enforcement.
 
 ## Stage 9 — Workflow Engine
 

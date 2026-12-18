@@ -91,6 +91,20 @@
 - Custom event recorder example.
 - Ollama runtime observability integration example.
 - Observability component and architecture documentation.
+- Security context, permission request, and permission decision contracts.
+- Ordered rule-based permission policies with default-deny behavior.
+- Approval provider protocol and approval coordination.
+- Tool execution permission enforcement and Agent Runtime security-context propagation.
+- Sandbox request, result, limits, and backend protocols.
+- Linux Bubblewrap sandbox backend.
+- OCI container sandbox backend for Docker and Podman.
+- Cross-platform sandbox backend discovery.
+- Sandbox backend readiness and capability reporting.
+- Sandbox manager with automatic and explicit backend selection.
+- Shared sandbox environment validation.
+- Sandbox filesystem, network, and environment hardening.
+- Sandbox security-boundary tests and security examples.
+- Security and sandbox documentation.
 
 ### Improved
 
@@ -98,6 +112,9 @@
 - Runtime diagnostics without requiring an observability backend.
 - Run inspection through aggregated execution summaries.
 - Documentation of implemented observability capabilities and limitations.
+- Tool execution now enforces configured permission and approval policies before invoking tools.
+- Sandbox execution now supports backend discovery, readiness inspection, and capability-aware selection.
+- Sandbox workspace, environment, and isolation configuration validation.
 
 ### Notes
 
@@ -107,3 +124,12 @@
 - Token usage and cost summaries depend on corresponding values being available in model-completion event attributes.
 - Time-to-first-token is not available through the current non-streaming Agent Runtime execution path.
 - JSONL export, persistent event storage, distributed tracing, OpenTelemetry integration, and automatic sensitive-data redaction are not included in this milestone.
+- Security enforcement is optional when no permission policy is configured.
+- Rule-based permission policies default to deny when no rule matches.
+- Approval-required tools cannot execute without an approval provider and an approved decision.
+- Bubblewrap is supported on Linux environments with the required namespace capabilities.
+- OCI sandbox execution requires a working Docker or Podman runtime and a locally available image.
+- Bubblewrap does not currently enforce configured memory and CPU resource limits.
+- OCI CPU quota is supported, but total CPU-time limits are not.
+- Sandbox capabilities and isolation guarantees depend on the selected backend and host environment.
+- MCP integration remains planned and is not part of the current implementation.
