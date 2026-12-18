@@ -72,6 +72,7 @@ def test_bubblewrap_network_namespace_defaults(
     assert "--unshare-all" in command
     assert ("--share-net" in command) is expected_share_net
 
+
 def test_bubblewrap_network_access_requires_explicit_opt_in(
     tmp_path: Path,
 ) -> None:
